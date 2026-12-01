@@ -45,7 +45,7 @@ lib_src = files(
 
 main_src = files('src/main.c')
 
-if get_option('buildtype') == 'release'
+if get_option('buildtype') == 'debug'
   common_c_args += ['-DSILENT']
 endif
 

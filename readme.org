@@ -4,32 +4,35 @@ This is a toy language I created to learn how compilers work.
 The code is not that neat because I focused on getting a working
 compiler done instead of good code.
 
-It generates asm files which then is compiled with nasm and linked
-with gcc to get c runtime
+# It generates asm files which then is compiled with nasm and linked
+# with gcc to get c runtime
+
+It generates LLVM IRL wich then clang compiles to a executable.
+
 
 ** Hello World
 #+begin_src go
 package main;
 
-import std.fmt.print;
- 
+extern func printf(str: *char);
+
 func main() : int {
-  print("Hello World!")
-  std.fmt.print("Hello World again!")
+	printf("Hello World!\n");
   return 0;
 }
-
 #+end_src
 
 
 ** Building compiler
 
 #+begin_src bash
-odin build src --out=langer
+mkdir build
+meson setup build
+meson compile -C build
 #+end_src
 
 ** Using compiler
 #+begin_src bash
-./langer ./main.l ./std -o ./main
+./build/langer ./main.l
 ./main
 #+end_src
