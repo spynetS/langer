@@ -7,11 +7,12 @@ LIBS = $(shell llvm-config --libs)
 COMPILER_FILES = $(wildcard ./src/*.c)
 INCLUDE_FILES = $(wildcard ./include/*.c)
 
-run: langer
-	./langer
 
 langer: $(COMPILER_FILES) ./src/main.c
 	$(CC) $(CFLAGS) $(COMPILER_FILES) $(INCLUDE_FILES) -DSILENT -o langer $(LDFLAGS) $(LIBS)
+
+run: langer
+	./langer
 
 test: test-bin
 	./test
