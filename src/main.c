@@ -140,9 +140,11 @@ int main(int argc, char** argv) {
   print_symbol_table(&root,0);
 
 
-  debug_log("### TYPE RESOLVER ###\n");
+  //  debug_log("### TYPE RESOLVER ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
+    debug_log("### TYPE RESOLVER %s###\n", package->package.value);
+
     if (strcmp(package->package.value, "main") == 0 ){
       //assert(0);
     }
@@ -174,19 +176,20 @@ int main(int argc, char** argv) {
         log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
         assert(0);
       }
-
     }
 
 
     // here we don't care about the individual expressions
     resolver.resolve_expr = false;
-    resolver.scope = &root;
+    resolver.scope = symbol_tables[i];
 
     debug_log("=======START RESOLVER %s======\n", package->package.value);
-    symbol_table_resolve_types(&resolver, &root);    
+    symbol_table_resolve_types(&resolver, symbol_tables[i]);    
     debug_log("====AFTER RESOLVED====\n");
     print_symbol_table(&root, 0);
     debug_log("==========\n");
+
+    //    assert(0);
 
     // for individual varaibles we want to check expressions? IDK why directly
     

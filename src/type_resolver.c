@@ -144,11 +144,10 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
     }
 
   } else if (node->value.call_expr.left->kind == AST_IDENTIFER) {
-    char* name = node->value.call_expr.left->value.identifer_expr.value;
+    char *name = node->value.call_expr.left->value.identifer_expr.value;
     sym = symbol_lookup(resolver->scope, name);
     if(sym == NULL) {
       log_span(node->value.call_expr.left->span, "error: Symbol '%s' not found\n", name);
-
       assert(false);
     }
 

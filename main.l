@@ -1,8 +1,10 @@
 package main;
 
-extern func printf(str: *char);
+import std.fmt.print;
+
 
 func main() : int {
-	printf("Hello World!\n");
+
+	print("Hello World!");
   return 0;
 }
