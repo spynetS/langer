@@ -1,0 +1,912 @@
+
+#include <llvm-c/Core.h>
+#include <llvm-c/Analysis.h>
+#include <llvm-c/Target.h>
+#include <llvm-c/TargetMachine.h>
+#include <llvm-c/ExecutionEngine.h>
+
+#include <llvm-c/Types.h>
+#include <stdio.h>
+#include <stdbool.h>
+#include <assert.h>
+
+#include "./ast.h"
+#include "./type.h"
+#include "./utils.h"
+#include "../include/stb_ds.h"
+#include "lexer.h"
+#include "./llvm.h"
+
+LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl struc);
+LLVMTypeRef create_struct_decl_type(LLVMGenerator *lg, struct StructType struc);
+LLVMTypeRef create_function_type(LLVMGenerator *lg, struct FunctionType func);
+LLVMValueRef create_function(LLVMGenerator *lg, Ast *ast);
+LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt);
+LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr);
+LLVMValueRef gen_block(LLVMGenerator *lg, BlockStmt block);
+
+void remove_around_qoutes(char **str) {
+  if((*str)[0] == '"' || (*str)[0] == '\'') (*str)++;
+  if((*str)[strlen((*str))-1] == '"' || (*str)[strlen((*str))-1] == '\'') (*str)[strlen((*str))-1] = '\0';
+}
+
+void replace_escape_chars(char *str) {
+  
+    int r = 0, w = 0;
+
+    while (str[r] != '\0') {
+        if (str[r] == '\\') {
+            r++;
+
+            switch (str[r]) {
+            case 'n': str[w++] = '\n'; break;
+            case 't': str[w++] = '\t'; break;
+            case 'r': str[w++] = '\r'; break;
+            case '0': str[w++] = '\0'; break;
+            case '\\': str[w++] = '\\'; break;
+            case '"': str[w++] = '"'; break;
+            case '\'': str[w++] = '\''; break;
+            default: str[w++] = str[r]; break;
+            }
+
+            r++;
+        } else {
+            str[w++] = str[r++];
+        }
+    }
+
+    str[w] = '\0';
+}
+
+void member_to_str(char *dst, MemberAccessExpr expr) {
+  debug_log("====begin to make member access into string\n");
+
+  snprintf(dst, 256, "%s", expr.member);
+  
+  Ast* left = expr.left;
+  while(left != NULL && left->kind == AST_MEMBER) {
+
+    char tmp[256];
+    snprintf(tmp, sizeof(tmp), "%s.%s",
+             left->value.member_expr.member, dst);
+    snprintf(dst, 256, "%s", tmp);
+
+    left = left->value.member_expr.left;
+  }
+
+  if (left != NULL && left->kind == AST_IDENTIFER) {
+    char tmp[256];
+    snprintf(tmp, sizeof(tmp), "%s.%s",
+             left->value.identifer_expr.value, dst);
+    snprintf(dst, 256, "%s", tmp);
+  }
+
+  debug_log("%s\n", dst);
+
+  debug_log("====done\n");
+}
+
+void save_type(LLVMGenerator *lg, char* name, LLVMTypeRef ltype){
+  shput(lg->types, name, ltype);
+}
+
+LLVMTypeRef get_type(LLVMGenerator *lg, const char* name) {
+  return shget(lg->types, name);
+}
+
+LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
+  assert(type != NULL);
+  switch (type->kind) {
+  case TYPE_VOID:
+    return LLVMVoidTypeInContext(lg->context);    
+  case TYPE_BOOL:
+    return lg->bool_t;
+  case TYPE_BYTE:
+    return lg->byte;
+  case TYPE_I16:
+    return lg->i16;
+  case TYPE_I32:
+    return lg->i32;
+  case TYPE_I64:
+    return lg->i64;
+  case TYPE_F32:
+    return lg->f32;
+  case TYPE_F64:
+    return lg->f64;
+  case TYPE_STRUCT:
+    debug_log("FINDING STRUCT '%s'\n", type->Struct.name);
+    LLVMTypeRef gtype = get_type(lg, type->Struct.name);
+    if(gtype == NULL) {
+      // It should exist becuase type resolver hasnt crashed
+      // se we generat the struct
+      return create_struct_decl_type(lg, type->Struct);
+    }
+    
+    return gtype;
+  case TYPE_POINTER:
+    return LLVMPointerType(get_llvm_type(lg, type->Pointer.base), 0);
+  case TYPE_FUNCTION:
+    panic("TODO LLVM FUNCTION TYPE");
+    break;
+  case TYPE_ARRAY:
+    panic("TODO GET LLVM ARRATYY");
+    break;
+  default:
+    printf("=============\n");
+    printf("%s\n", type_kind_name(type->kind));
+    printf("TODO NOT AN LLVM TYPE\n");
+    printf("==============\n");
+    assert(0);
+    break;
+  }
+  return NULL;
+}
+
+LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
+  // TODO clean this up
+  char name[256];
+  Type* return_type = NULL;
+
+  if(expr.left->kind == AST_MEMBER) {
+    Symbol *sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
+    assert(sym != NULL);
+    assert(sym->kind == SYMBOL_FUNCTION);
+    snprintf(name, sizeof(name), "%s", sym->type->Function.name);
+    return_type = sym->type->Function.return_type;
+  } else if (expr.left->kind == AST_IDENTIFER) {
+    // becuase the name can be without package prefix
+    // foo(), instead of main.foo()
+    // we need to find the symvol and use that name
+    Symbol *sym = symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
+    assert(sym != NULL);
+    assert(sym->kind == SYMBOL_FUNCTION);
+    snprintf(name, sizeof(name), "%s", sym->type->Function.name);
+    return_type = sym->type->Function.return_type;
+  } else {
+    assert(false);
+  }
+
+  LLVMValueRef function = LLVMGetNamedFunction(lg->module, name);
+
+  if(function == NULL){
+    Symbol *sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
+    assert(sym != NULL);
+    assert(sym->kind == SYMBOL_FUNCTION);
+    return_type = sym->type->Function.return_type;
+    LLVMTypeRef fn_type = create_function_type(lg, sym->type->Function);
+    function = LLVMAddFunction(
+                               lg->module,
+                               name,
+                               fn_type
+                              );
+  }
+
+  LLVMTypeRef ftype = LLVMGlobalGetValueType(function);
+  size_t pl = arrlen(expr.parameters);
+  LLVMValueRef args[pl];
+  for(size_t i = 0; i < pl; i ++ ) {
+    args[i] = create_stmt(lg, expr.parameters[i]);
+  }
+  
+  char cname[6];
+  cname[0] = '\0';
+  if (return_type->kind != TYPE_VOID) {
+    snprintf(cname, 5, "val");
+  } 
+
+  LLVMValueRef result =
+    LLVMBuildCall2(
+                   lg->builder,
+                   ftype,
+                   function,
+                   args,
+                   pl,
+                   cname
+                  );
+  return result;
+}
+
+LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
+
+  if (expr.left->kind == AST_IDENTIFER) {
+      LLVMValueRef ptr = shget(lg->values, expr.left->value.identifer_expr.value);
+      assert(ptr != NULL);
+      LLVMValueRef value = create_stmt(lg, expr.value);
+      return LLVMBuildStore(lg->builder, value, ptr);
+  } else if (expr.left->kind == AST_MEMBER) {
+    LLVMValueRef ptr = generate_lvalue(lg, expr.left);
+    LLVMValueRef value = create_stmt(lg, expr.value);
+    return LLVMBuildStore(lg->builder, value, ptr);
+  } else if (expr.left->kind == AST_INDEX) {
+    LLVMValueRef ptr = generate_lvalue(lg, expr.left);
+    LLVMValueRef value = create_stmt(lg, expr.value);
+    return LLVMBuildStore(lg->builder, value, ptr);
+  }
+  assert(0);
+  return NULL;
+}
+
+LLVMValueRef build_add(LLVMGenerator *lg, LLVMValueRef left, LLVMValueRef right, bool f) {
+  return f ? LLVMBuildAdd(lg->builder, left, right, "tmp") : LLVMBuildFAdd(lg->builder, left, right, "tmp");
+}
+
+
+
+LLVMValueRef create_binary(LLVMGenerator *lg, BinaryExpr expr) {
+  assert(expr.left != NULL);
+  assert(expr.right != NULL);
+
+  assert(expr.left->type != NULL);
+  assert(expr.right->type != NULL);
+  
+
+  LLVMValueRef left  = create_stmt(lg, expr.left);
+  LLVMValueRef right = create_stmt(lg, expr.right);
+
+  LLVMBuilderRef b = lg->builder;
+
+  // figure out if we need to do float operations
+  bool lf = false;
+  bool rf = false;
+  switch(expr.left->type->kind){
+  case TYPE_F32:
+  case TYPE_F64:
+    lf = true;
+  }
+  switch(expr.right->type->kind){
+  case TYPE_F32:
+  case TYPE_F64:
+    rf = true;
+  }
+  bool floating = rf || lf;
+
+  switch (expr.operator) {
+  case TOKEN_PLUS:
+    return !floating ? LLVMBuildAdd(b, left, right, "tmp") : LLVMBuildFAdd(b, left, right, "tmp");
+  case TOKEN_MINUS:
+    return !floating ? LLVMBuildSub(b, left, right, "tmp") : LLVMBuildFSub(b, left, right, "tmp");
+  case TOKEN_STAR:
+    return !floating ? LLVMBuildMul(b, left, right, "tmp") : LLVMBuildFMul(b, left, right, "tmp");
+  case TOKEN_SLASH:
+    return !floating ? LLVMBuildSDiv(b, left, right, "tmp") : LLVMBuildFDiv(b, left, right, "tmp");
+
+  case TOKEN_LESS:
+    return (!floating) ? LLVMBuildICmp(b, LLVMIntSLT, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOLT, left, right, "cond");
+  case TOKEN_GREATER:
+    return (!floating) ? LLVMBuildICmp(b, LLVMIntSGT, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOGT, left, right, "cond");
+  case TOKEN_LE:
+    return (!floating) ? LLVMBuildICmp(b, LLVMIntSLE, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOLE, left, right, "cond");
+  case TOKEN_GE:
+    return (!floating) ? LLVMBuildICmp(b, LLVMIntSGE, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOGE, left, right, "cond");
+  case TOKEN_EQUAL:
+    return (!floating) ? LLVMBuildICmp(b, LLVMIntEQ, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOEQ, left, right, "cond");
+
+
+  default:
+    assert(0);
+  }
+
+
+
+
+  return NULL;
+}
+
+int get_struct_member_index(Type *pt, const char *member) {
+  Member *members = NULL;
+  switch(pt->kind) {
+  case TYPE_STRUCT:
+    members = pt->Struct.members;
+    break;
+  }
+
+  for(size_t i = 0; i < arrlen(members); i ++) {
+    if(strcmp(members[i].name, member) == 0) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
+  LLVMValueRef parent = generate_lvalue(lg, expr.left);
+  Type *parent_type = expr.left->type;
+  const char *member = expr.member;
+
+  int index = get_struct_member_index(parent_type, member);
+  assert(index >= 0);
+
+  LLVMTypeRef llvm_type = get_llvm_type(lg, expr.left->type);
+
+  return LLVMBuildStructGEP2(
+                             lg->builder,
+                             llvm_type,
+                             parent,
+                             index,
+                             member
+                            );
+}
+
+LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
+  LLVMValueRef ptr = create_stmt(lg, expr.left);
+  LLVMTypeRef llvm_type = NULL;
+  if (expr.left->type->kind == TYPE_POINTER)
+    llvm_type = get_llvm_type(lg, expr.left->type->Pointer.base);
+  else {
+    assert(0 && "wrong type");
+  }
+    
+  LLVMValueRef index = create_stmt(lg, expr.index);
+
+  return LLVMBuildGEP2(lg->builder,
+                       llvm_type,
+                       ptr,
+                       &index,
+                       1,
+                       "index");
+}
+
+LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
+  assert(expr != NULL);
+  switch(expr->kind) {
+  case AST_MEMBER: return create_member_access(lg, expr->value.member_expr);
+  case AST_IDENTIFER:{
+    assert(expr->kind == AST_IDENTIFER);
+    char *name = expr->value.identifer_expr.value;
+    LLVMValueRef ptr = shget(lg->values, name);
+
+    assert(ptr != NULL);
+    return ptr;
+  }
+  case AST_INDEX: return create_index_expr(lg, expr->value.index_expr);
+    
+  }
+}
+
+LLVMBasicBlockRef create_if(LLVMGenerator *lg, IfStmt stmt) {
+
+  LLVMContextRef c = lg->context;
+  LLVMValueRef fn = lg->current_function;
+
+  LLVMBasicBlockRef cond_bb =
+    LLVMAppendBasicBlockInContext(c,fn, "if.cond");
+
+  LLVMBasicBlockRef body_bb =
+    LLVMAppendBasicBlockInContext(c,fn, "if.body");
+
+  LLVMBasicBlockRef elif_bb;
+  if (stmt.else_if_stmt != NULL) {
+    assert(stmt.else_if_stmt->kind == AST_IF);
+    elif_bb = create_if(lg, stmt.else_if_stmt->value.if_stmt);
+  }
+  
+  LLVMBasicBlockRef else_bb =
+    LLVMAppendBasicBlockInContext(c,fn, "if.else");
+
+  LLVMBasicBlockRef end_bb =
+    LLVMAppendBasicBlockInContext(c,fn, "if.end");
+
+  LLVMBuildBr(lg->builder, cond_bb);
+  LLVMPositionBuilderAtEnd(lg->builder, cond_bb);
+  
+  LLVMValueRef cond = create_stmt(lg, stmt.condition);
+  LLVMBuildCondBr(lg->builder, cond, body_bb, else_bb);
+
+  // go to body end
+  LLVMPositionBuilderAtEnd(lg->builder, body_bb);
+  create_stmt(lg, stmt.body);
+
+  // go to end
+  if (stmt.else_if_stmt != NULL) {
+    LLVMBuildBr(lg->builder, elif_bb);
+  } else {
+    LLVMBuildBr(lg->builder, end_bb);
+  }
+
+
+  LLVMPositionBuilderAtEnd(lg->builder, else_bb);
+  if(stmt.else_body != NULL) create_stmt(lg, stmt.else_body);
+
+  LLVMBuildBr(lg->builder, end_bb);
+ 
+
+  LLVMPositionBuilderAtEnd(lg->builder, end_bb);
+  return body_bb;
+}
+
+void create_while(LLVMGenerator *lg, WhileStmt stmt) {
+  LLVMContextRef c = lg->context;
+  LLVMValueRef fn = lg->current_function;
+
+  LLVMBasicBlockRef cond_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "while.cond");
+  LLVMBasicBlockRef body_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "while.body");
+  LLVMBasicBlockRef end_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "while.end");
+
+  LLVMBuildBr(lg->builder, cond_bb);
+  LLVMPositionBuilderAtEnd(lg->builder, cond_bb);
+
+  LLVMValueRef cond = create_stmt(lg, stmt.condition);
+
+  LLVMBuildCondBr(lg->builder, cond, body_bb, end_bb);
+
+  LLVMPositionBuilderAtEnd(lg->builder, body_bb);
+  create_stmt(lg, stmt.block);
+
+  LLVMBuildBr(lg->builder, cond_bb);
+  LLVMPositionBuilderAtEnd(lg->builder, end_bb);
+}
+
+LLVMValueRef create_int_literal(LLVMGenerator *lg, Ast *stmt) {
+  assert(stmt != NULL);
+  assert(stmt->kind == AST_INTEGER_LITERAL);
+  assert(stmt->type != NULL);
+  
+  switch(stmt->type->kind) {
+  case TYPE_BYTE: return LLVMConstInt(lg->byte, stmt->value.int_expr.value, false);
+  case TYPE_I16:  return LLVMConstInt(lg->i16,  stmt->value.int_expr.value, false);
+  case TYPE_I32:  return LLVMConstInt(lg->i32,  stmt->value.int_expr.value, false);
+  case TYPE_I64:  return LLVMConstInt(lg->i64,  stmt->value.int_expr.value, false);
+
+  case TYPE_F32:  return LLVMConstReal(lg->f32,  stmt->value.int_expr.value);
+  case TYPE_F64:  return LLVMConstReal(lg->f64,  stmt->value.int_expr.value);
+
+  }
+  printf("%s\n", type_kind_name(stmt->type->kind));
+  assert(0 && "Wrong type");
+}
+
+LLVMValueRef create_float_literal(LLVMGenerator *lg, Ast *stmt) {
+  assert(stmt != NULL);
+  assert(stmt->kind == AST_FLOAT_LITERAL);
+  assert(stmt->type != NULL);
+  
+  switch(stmt->type->kind) {
+  case TYPE_BYTE: return LLVMConstInt(lg->byte, stmt->value.float_expr.value, false);
+  case TYPE_I16:  return LLVMConstInt(lg->i16,  stmt->value.float_expr.value, false);
+  case TYPE_I32:  return LLVMConstInt(lg->i32,  stmt->value.float_expr.value, false);
+  case TYPE_I64:  return LLVMConstInt(lg->i64,  stmt->value.float_expr.value, false);
+
+
+  case TYPE_F32:  return LLVMConstReal(lg->f32,  stmt->value.float_expr.value);
+  case TYPE_F64:  return LLVMConstReal(lg->f64,  stmt->value.float_expr.value);
+  }
+  assert(0 && "Wrong type");
+}
+
+
+LLVMValueRef cast_float_to_float(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
+  if(from->kind == TYPE_F32 && to->kind == TYPE_F64) {
+    return
+      LLVMBuildFPExt(lg->builder,
+                     value,
+                     LLVMDoubleTypeInContext(lg->context),
+                     "fpext");
+    }
+  if(from->kind == TYPE_F64 && to->kind == TYPE_F32) {
+    return
+      LLVMBuildFPExt(lg->builder,
+                     value,
+                     LLVMFloatTypeInContext(lg->context),
+                     "fptrunc");
+    }
+  return value;
+}
+
+
+LLVMValueRef cast_int_to_int(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
+  if(from->kind == TYPE_F32 && to->kind == TYPE_F64) {
+    return
+      LLVMBuildFPExt(lg->builder,
+                     value,
+                     LLVMDoubleTypeInContext(lg->context),
+                     "fpext");
+    }
+  if(from->kind == TYPE_F64 && to->kind == TYPE_F32) {
+    return
+      LLVMBuildFPExt(lg->builder,
+                     value,
+                     LLVMFloatTypeInContext(lg->context),
+                     "fptrunc");
+    }
+  return value;
+}
+
+LLVMValueRef cast_float_to_int(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
+  printf("warning: TODO cast_float_to_int\n");
+  return value;
+}
+LLVMValueRef cast_int_to_float(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
+  LLVMTypeRef target = NULL;
+
+  switch (to->kind) {
+  case TYPE_F32:
+    target = LLVMFloatTypeInContext(lg->context);
+    break;
+
+  case TYPE_F64:
+    target = LLVMDoubleTypeInContext(lg->context);
+    break;
+
+  default:
+    return value;
+  }
+
+  switch (from->kind) {
+  case TYPE_BYTE:
+  case TYPE_I16:
+  case TYPE_I32:
+  case TYPE_I64:
+    return LLVMBuildSIToFP(
+                           lg->builder, value, target, "sitofp"
+                          );
+
+  default:
+    return value;
+  }
+}
+
+
+LLVMValueRef create_cast(LLVMGenerator *lg, CastExpr cast) {
+  LLVMValueRef value = create_stmt(lg, cast.expression);
+
+  // from -> to
+  value = cast_float_to_float(lg, value, cast.expression->type, cast.cast_type);
+  value = cast_int_to_int(lg, value, cast.expression->type, cast.cast_type);
+  value = cast_float_to_int(lg, value, cast.expression->type, cast.cast_type);
+  value = cast_int_to_float(lg, value, cast.expression->type, cast.cast_type);
+
+  /* print_ast(cast.expression, 0); */
+  /* printf("%s\n", type_kind_name(cast.cast_type->kind)); */
+  /* assert(0); */
+
+
+  return value;
+}
+
+LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
+  print_ast(stmt, 0); 
+  switch(stmt->kind) {
+  case AST_ENUM_DECL        : assert(0); // TODO
+  case AST_UNION_DECL       : assert(0); // TODO
+  case AST_BLOCK            : return gen_block(lg, stmt->value.block_stmt);
+  case AST_IF               : create_if(lg, stmt->value.if_stmt); return NULL;
+  case AST_WHILE            : create_while(lg, stmt->value.while_stmt); return NULL;
+  case AST_FOR              : assert(0); // TODO
+  case AST_EXPR_STMT        : assert(0); // TODO
+  case AST_CHAR_LITERAL     : assert(0); // TODO
+  case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
+  case AST_UNARY            : assert(0); // TODO
+  case AST_DECL             : assert(0); // TODO
+  case AST_INDEX            : assert(0); // TODO
+  case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
+  case AST_COMPOUND_LITERAL : assert(0); // TODO
+  case AST_MEMBER           :
+    return LLVMBuildLoad2(
+                          lg->builder,
+                          get_llvm_type(lg, stmt->type),
+                          create_member_access(lg, stmt->value.member_expr),
+                          "member"
+                         );
+    
+  case AST_CALL             : return create_call(lg, stmt->value.call_expr);
+  case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);
+  case AST_BINARY           : return create_binary(lg, stmt->value.binary_expr);
+  case AST_INTEGER_LITERAL  : return create_int_literal(lg, stmt);
+  case AST_FLOAT_LITERAL    : return create_float_literal(lg, stmt);
+  case AST_ASSIGN           : return create_assign(lg, stmt->value.assign_expr);
+  case AST_IDENTIFER:{
+    char *name = stmt->value.identifer_expr.value;
+
+    /* printf("%s\n", type_kind_name(stmt->type->kind)); */
+
+    //LLVMTypeRef type = get_llvm_type(lg, stmt->type);
+    LLVMTypeRef type = get_type(lg, name);
+    LLVMValueRef ptr = shget(lg->values, name);
+
+    /* if(strcmp(name, "d") == 0) { */
+      
+    /*   assert(0); */
+    /* } */
+
+    assert(ptr != NULL);
+    assert(type != NULL);
+
+    return LLVMBuildLoad2(
+                          lg->builder,
+                          type,  // The variable's LLVM type
+                          ptr,
+                          name
+                         );
+  }
+
+  case AST_STRING_LITERAL   :
+    String str = stmt->value.string_expr.value;
+    remove_around_qoutes(&str.data);
+    replace_escape_chars(str.data);
+
+    return LLVMBuildGlobalStringPtr(
+                             lg->builder,
+                             str.data,
+                             "str"
+                            );
+
+  case AST_VAR_DECL: {
+    assert(stmt->type != NULL);
+
+    char *name =
+      stmt->value.variable_decl.left->value.identifer_expr.value;
+
+    LLVMTypeRef type = get_llvm_type(lg, stmt->type);
+    LLVMValueRef var = LLVMBuildAlloca(lg->builder, type, name);
+
+
+    if(stmt->value.variable_decl.left->kind == AST_IDENTIFER){
+      save_type(lg, name, type);
+      shput(lg->values, name, var);
+    } else {assert(0);};
+
+
+    if(stmt->value.variable_decl.initlizer != NULL) {
+      LLVMValueRef value = create_stmt(lg, stmt->value.variable_decl.initlizer);
+      return LLVMBuildStore(lg->builder, value, var);
+    }
+
+    return var;
+  }
+  default:
+    assert(0);
+  }
+  return NULL;
+}
+
+LLVMValueRef gen_block(LLVMGenerator *lg, BlockStmt block) {
+  for (int i = 0; i < arrlen(block.stmts); i ++) {
+    Ast* stmt = block.stmts[i];
+    print_ast(stmt,4);
+    LLVMValueRef val = create_stmt(lg, stmt);
+    if (stmt->kind == AST_RETURN)
+      return val;
+  }
+  return NULL;
+}
+
+LLVMTypeRef create_function_type(LLVMGenerator *lg, struct FunctionType func) {
+
+  // the parameters
+  size_t pl = arrlen(func.parameters);
+  LLVMTypeRef *params = malloc(sizeof(LLVMTypeRef) * pl);
+  for (int i = 0; i < pl; i++) {
+    params[i] = get_llvm_type(lg, func.parameters[i]);
+  }
+
+  // create the type
+  LLVMTypeRef fn_type = LLVMFunctionType(get_llvm_type(lg, func.return_type), params, pl, 0);
+  free(params);
+  
+  save_type(lg, func.name, fn_type);
+  return fn_type;
+}
+
+LLVMValueRef create_function(LLVMGenerator *lg, Ast *ast) {
+  assert(ast->type != NULL);
+  struct FunctionType func = ast->type->Function;
+  assert(func.name != NULL);
+  
+  assert(func.return_type != NULL);
+  LLVMTypeRef fn_type = create_function_type(lg, func);
+  // the function value
+  LLVMValueRef function =
+    LLVMAddFunction(
+                    lg->module,
+                    func.name,
+                    fn_type
+                   );
+
+  // setting current function
+  lg->current_function = function;
+
+  // if the function has a body we should generate it
+  if (ast->value.function_decl.body != NULL) {
+    LLVMBasicBlockRef entry =
+      LLVMAppendBasicBlockInContext(
+                                    lg->context,
+                                    function,
+                                    "entry"
+                                   );
+    LLVMPositionBuilderAtEnd(lg->builder, entry);
+
+    // give the parameters names
+    size_t pl = arrlen(func.parameters);
+    for (int i = 0; i < pl; i++) {
+      LLVMValueRef a = LLVMGetParam(function, i);
+      Ast* param = ast->value.function_decl.parameters[i];
+      assert(param->kind == AST_VAR_DECL);
+      assert(param->value.variable_decl.left->kind == AST_IDENTIFER);
+
+      char *name = param->value.variable_decl.left->value.identifer_expr.value;
+      LLVMSetValueName2(a, name, 1);
+      LLVMTypeRef type = get_llvm_type(lg, func.parameters[i]);
+      LLVMValueRef ptr = LLVMBuildAlloca(lg->builder, type, name);
+      LLVMBuildStore(lg->builder, a, ptr);
+
+      shput(lg->values, name, ptr);
+      save_type(lg, name, type);
+    }
+
+    LLVMValueRef ret = gen_block(lg, ast->value.function_decl.body->value.block_stmt);
+    if(ret != NULL) {
+      LLVMBuildRet(lg->builder, ret);
+    } else {
+      LLVMBuildRetVoid(lg->builder);
+    }
+  }
+
+  return function;
+}
+
+LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl decl) {
+  debug_log("LLVM creating struct decl '%s'\n", decl.name);
+
+  struct StructType struct_type = {0};
+  struct_type.name = decl.name;
+  struct_type.members = NULL;
+  for (int i = 0; i < arrlen(decl.members); i++) {
+    Member m = {0};
+    m.name = strdup(decl.members[i]->value.variable_decl.left->value.identifer_expr.value);
+    m.type = decl.members[i]->type;
+    arrput(struct_type.members, m);
+  }
+
+  return create_struct_decl_type(lg, struct_type);
+}
+
+
+LLVMTypeRef create_struct_decl_type(LLVMGenerator *lg, struct StructType struc) {
+  debug_log("LLVM creating struct decl '%s' type\n", struc.name);
+  LLVMTypeRef struct_type = LLVMStructCreateNamed(lg->context, struc.name);
+
+  LLVMTypeRef field_types[arrlen(struc.members)];
+  for (size_t i = 0; i < arrlen(struc.members); i ++) {
+    LLVMTypeRef llvm_type = get_llvm_type(lg, struc.members[i].type);
+    field_types[i] = llvm_type;
+  }
+
+
+  LLVMStructSetBody(struct_type, field_types, arrlen(struc.members), 0);
+  
+  save_type(lg, struc.name, struct_type);
+  return struct_type;
+}
+
+
+void create_entry_point(LLVMGenerator *lg, LLVMValueRef user_main, bool should_return) {
+    LLVMTypeRef i32 = LLVMInt32TypeInContext(lg->context);
+
+    // int main()
+    LLVMTypeRef main_type = LLVMFunctionType(
+        i32,
+        NULL,
+        0,
+        false
+    );
+
+    LLVMValueRef entry = LLVMAddFunction(
+        lg->module,
+        "main",
+        main_type
+    );
+
+    LLVMBasicBlockRef entry_block =
+        LLVMAppendBasicBlockInContext(
+            lg->context,
+            entry,
+            "entry"
+        );
+
+    LLVMPositionBuilderAtEnd(lg->builder, entry_block);
+
+    // Call your language's main function.
+    LLVMTypeRef user_main_type =
+        LLVMGlobalGetValueType(user_main);
+
+    LLVMValueRef ret = LLVMBuildCall2(
+        lg->builder,
+        user_main_type,
+        user_main,
+        NULL,
+        0,
+        should_return ? "ret" : ""
+    );
+
+    // Return success to the operating system.
+    if (should_return) {
+      LLVMBuildRet(lg->builder, ret);
+    } else {
+      LLVMValueRef default_return = LLVMConstInt(LLVMInt32TypeInContext(lg->context), 0, 0);
+      LLVMBuildRet(lg->builder, default_return);
+    }
+}
+
+char *gen_package(Package *package, SymbolTable *root) {
+  LLVMContextRef context = LLVMContextCreate();
+
+  LLVMModuleRef module =
+    LLVMModuleCreateWithNameInContext(
+                                      package->package.value,
+                                      context
+                                     );
+  LLVMSetTarget(module, LLVMGetDefaultTargetTriple());
+  LLVMBuilderRef builder =
+    LLVMCreateBuilderInContext(context);
+
+  // Setting up the llvm generator and defining types
+  LLVMGenerator lg = {0};
+  lg.bool_t = LLVMInt1TypeInContext(context);
+  lg.byte = LLVMInt8TypeInContext(context);
+  lg.i16 = LLVMInt16TypeInContext(context);
+  lg.i32 = LLVMInt32TypeInContext(context);
+  lg.i64 = LLVMInt64TypeInContext(context);
+  lg.f32 = LLVMFloatTypeInContext(context);
+  lg.f64 = LLVMDoubleTypeInContext(context);
+
+  lg.types = NULL;
+  lg.values = NULL;
+
+  sh_new_arena(lg.values);   // or sh_new_strdup(lg.values);
+  sh_new_arena(lg.types);
+
+  lg.context = context;
+  lg.module = module;
+  lg.builder = builder;
+  lg.sroot = root;
+
+  // Begin with generation the declerations in the package
+  for(int i = 0; i < arrlen(package->declarations); i ++ ){
+
+    switch(package->declarations[i]->kind) {
+    case AST_FUNC_DECL:
+      LLVMValueRef func = create_function(&lg, package->declarations[i]);
+      lg.current_function = NULL;
+      if (strcmp(package->declarations[i]->value.function_decl.name, "main") ==
+          0) {
+        bool should_return = false;
+        //package->declarations[i]->value.function_decl.return_type->kind == TYPE_I32
+        create_entry_point(&lg, func, should_return);
+      }
+
+      break;
+    case AST_STRUCT_DECL:
+      create_struct_decl(&lg, package->declarations[i]->value.struct_decl);
+      break;
+    default:
+      break;
+    }
+  }
+
+
+  char *ir =
+    LLVMPrintModuleToString(module);
+  debug_log("%s\n", ir);
+
+  char *error = NULL;
+
+  size_t ns = strlen(package->package.value)+sizeof(".ll");
+  char *name = malloc(ns);
+  snprintf(name, ns, "%s.ll", package->package.value);
+
+  printf("---> %s\n", name);
+  if (LLVMPrintModuleToFile(module, name, &error)) {
+    fprintf(stderr, "Failed to write LLVM IR: %s\n", error);
+    LLVMDisposeMessage(error);
+  }
+
+  LLVMDisposeMessage(ir);
+  LLVMDisposeBuilder(builder);
+  LLVMDisposeModule(module);
+  LLVMContextDispose(context);
+
+  return name;
+}

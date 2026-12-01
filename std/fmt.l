@@ -1,11 +1,12 @@
 package std.fmt;
 
-extern printf(fmt: string, str: string, age: int);
+extern func printf(fmt: *byte, str: *byte, age: int): void;
 
-public func print(str: string) {
+func print(str: *byte): void {
 	printf("%s\n", str, 0)
 }
-public func print_int(str: int) {
-	printf("%s%d\n", "", str)
+
+func print_int(num: int): void {
+	printf("%s%d\n", "", num)
 }
 

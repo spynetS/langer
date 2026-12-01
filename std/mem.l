@@ -1,13 +1,13 @@
 package std.mem;
 
-public extern malloc(size: int): *byte;
-extern free(ptr: *void);
+extern func malloc(size: int): *byte;
+extern func free(ptr: *void): int;
 
 
-public func alloc(size: int): *byte {
-	return malloc(size);
+func alloc(size: int): *byte {
+    return malloc(size);
 }
 
-public func fre(ptr: *byte) {
-	free(ptr)
+func free(size: int): int {
+    return free(size);
 }
