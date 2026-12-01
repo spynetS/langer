@@ -59,7 +59,7 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
   if (sym == NULL) return NULL;
 
   Ast *node = sym->node;
-
+  
   // add scope to the ast nodes that have it
   SymbolTable *table;
   switch (node->kind) {
@@ -89,7 +89,6 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
   default:
     break;
   }
-    
   arrput(root->symbols, sym);
   return sym;
 }
