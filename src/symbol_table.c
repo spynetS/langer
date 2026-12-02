@@ -156,6 +156,8 @@ Symbol *symbol_lookup_path_str(SymbolTable *table, const char *name) {
     }
 
     free(path);
+
+    // TODO check visibility
     return sym;
 }
 
