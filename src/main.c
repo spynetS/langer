@@ -17,6 +17,7 @@
 
 
 char *std_path = "./std/";
+int should_delete_tmp_files = 1; // 0: no, 1: yes 
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -36,6 +37,26 @@ void handle_args(int argc, char** argv, char*** files) {
   }
 }
 
+int remove_backend_files(char **files) {
+
+  StringBuilder *builder = sb_create();
+  sb_appendf(builder, "rm ");
+  for (int i = 0; i < arrlen(files); i++) {
+    debug_log("removing temp file %s\n", files[i]);
+    sb_appendf(builder, "%s ", files[i]);
+  }
+
+
+  int status = system(sb_concat(builder));
+  if (status == -1) {
+    perror("system");
+    return 1;
+  }
+
+  sb_free(builder);
+  return 0;
+}
+
 int compile_backend(char** files) {
   StringBuilder *builder = sb_create();
   sb_appendf(builder, "clang ");
@@ -52,6 +73,10 @@ int compile_backend(char** files) {
   }
 
   sb_free(builder);
+
+  if (should_delete_tmp_files == 1)
+    remove_backend_files(files);
+  
   return 0;
 }
 

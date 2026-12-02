@@ -437,6 +437,7 @@ Ast *parse_primary(Parser *p) {
   default:
     debug_log("Primary error\n");
     log_span(token.span, "Primary error\n");
+    assert(0);
     return NULL;
   }
 
