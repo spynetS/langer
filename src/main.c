@@ -16,7 +16,7 @@
 #include "../include/sb.h"
 
 
-char *std_path = "./std";
+char *std_path = "./std/";
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -140,19 +140,56 @@ int main(int argc, char** argv) {
   print_symbol_table(&root,0);
 
 
-  debug_log("### TYPE RESOLVER ###\n");
+  //  debug_log("### TYPE RESOLVER ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
+    debug_log("### TYPE RESOLVER %s###\n", package->package.value);
+
+    if (strcmp(package->package.value, "main") == 0 ){
+      //assert(0);
+    }
+    for (int j = 0; j < arrlen(package->imports); j++) {
+      // assert(0);
+      //  I think here is searhcingfor the package
+      // and adding it to this scope
+      ImportStmt stmt = package->imports[j]->value.import_stmt;
+
+      Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
+      if(found != NULL) {
+        Symbol *sym = malloc(sizeof(Symbol));
+        sym->node = found->node;
+        sym->kind = found->kind;
+        sym->type = found->type;
+        sym->scope = NULL;
+        sym->key = strdup(stmt.identifier);
+        sym->visibility = VIS_PRIVATE;
+
+        print_ast(sym->node, 0);
+        print_symbol(sym,0);
+        assert(sym->node != NULL);
+        assert(symbol_tables[i]->symbols != NULL);
+        
+        symbol_define(symbol_tables[i], sym);
+
+        //free(stmt.identifier);
+      } else {
+        log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
+        assert(0);
+      }
+    }
+
 
     // here we don't care about the individual expressions
     resolver.resolve_expr = false;
-    resolver.scope = &root;
+    resolver.scope = symbol_tables[i];
 
     debug_log("=======START RESOLVER %s======\n", package->package.value);
-    symbol_table_resolve_types(&resolver, &root);    
+    symbol_table_resolve_types(&resolver, symbol_tables[i]);    
     debug_log("====AFTER RESOLVED====\n");
     print_symbol_table(&root, 0);
     debug_log("==========\n");
+
+    //    assert(0);
 
     // for individual varaibles we want to check expressions? IDK why directly
     
@@ -175,10 +212,12 @@ int main(int argc, char** argv) {
   debug_log("### LLVM GENERATIONS ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
+
     char *file_name = gen_package(package, symbol_tables[i]);
     arrput(irl_files, file_name);
   }
 
   int status = compile_backend(irl_files);
   return status;
+  return 0;
 }

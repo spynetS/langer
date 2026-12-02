@@ -130,6 +130,12 @@ typedef struct {
 } ReturnStmt;
 
 typedef struct {
+    char *package;
+    char *identifier; // NULL when importing the entire package
+    char *alias;      // NULL when no alias is specified
+} ImportStmt;
+
+typedef struct {
   char* value;
 } PackageStmt;
 
@@ -207,7 +213,9 @@ typedef struct {
 typedef struct {
   PackageStmt package;
   Ast **declarations;
+  Ast **imports;// stb array
 } Package;
+
 
 
 
@@ -234,6 +242,7 @@ typedef struct Ast {
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;
+    ImportStmt import_stmt;
     BlockStmt block_stmt;
     IfStmt if_stmt;
     WhileStmt while_stmt;
