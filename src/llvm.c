@@ -356,6 +356,27 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
                        "index");
 }
 
+LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
+    switch (expr.operator) {
+    case TOKEN_STAR: {
+        // Get the address of the variable containing the pointer
+        LLVMValueRef ptr_addr = generate_lvalue(lg, expr.operand);
+
+        Type *ptr_type = expr.operand->type->Pointer.base;
+
+        // Load the actual pointer
+        return LLVMBuildLoad2(
+            lg->builder,
+            LLVMPointerType(get_llvm_type(lg, ptr_type), 0),
+            ptr_addr,
+            "deref"
+        );
+    }
+    default:
+        assert(0);
+    }
+}
+
 LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
   assert(expr != NULL);
   switch(expr->kind) {
@@ -369,6 +390,7 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
     return ptr;
   }
   case AST_INDEX: return create_index_expr(lg, expr->value.index_expr);
+  case AST_UNARY: return create_unary_expr(lg, expr->value.unary_expr);
   default: assert(0);
   }
 }

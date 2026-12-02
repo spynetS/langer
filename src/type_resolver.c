@@ -413,6 +413,7 @@ Type *common_type(Type *a, Type *b) {
 }
 
 Type *resolve_assign(TypeResolver *resolver, Ast *node) {
+  print_ast(node, 0);
   assert(node->kind == AST_ASSIGN);
 
   Type *left_type = resolve_type(resolver, node->value.assign_expr.left);
@@ -442,6 +443,20 @@ Ast* implicit_cast(Ast* node, Type* t) {
   new->value.cast_expr.cast_type = t;
   new->type = t;
   return new;
+}
+Type *resolve_unary(TypeResolver *resolver, Ast *node) {
+    debug_log("resolving unary\n");
+    assert(node->kind == AST_UNARY);
+    UnaryExpr *expr = &node->value.unary_expr;
+
+    expr->operand->type = resolve_type(resolver, expr->operand);
+    print_ast(expr->operand, 0);
+    if (expr->operator == TOKEN_STAR &&
+        expr->operand->type->kind == TYPE_POINTER) {
+      assert(expr->operand->type->Pointer.base != NULL);
+      return expr->operand->type->Pointer.base;
+    }
+    assert(0);
 }
 
 Type *resolve_binary(TypeResolver *resolver, Ast *node) {
@@ -563,7 +578,9 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_BINARY:
     type = resolve_binary(resolver, node);
     break;
-  case AST_UNARY: assert(0);
+  case AST_UNARY:
+    type = resolve_unary(resolver, node);
+    break;
   case AST_ASSIGN:
     type = resolve_assign(resolver, node);
     break;
