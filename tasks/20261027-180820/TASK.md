@@ -1,6 +1,6 @@
 # add symbols for blocks
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 200
 - TAGS:
 
