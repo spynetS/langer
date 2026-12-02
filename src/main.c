@@ -16,8 +16,8 @@
 #include "../include/sb.h"
 
 
-char *std_path = "./std/";
-int should_delete_tmp_files = 1; // 0: no, 1: yes 
+char *std_path = "/home/spy/dev/langer/std/";
+int should_delete_tmp_files = 0; // 0: no, 1: yes 
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -74,7 +74,7 @@ int compile_backend(char** files) {
 
   sb_free(builder);
 
-  if (should_delete_tmp_files == 1)
+  if (status == 1 && should_delete_tmp_files == 1)
     remove_backend_files(files);
   
   return 0;

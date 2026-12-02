@@ -234,7 +234,7 @@ LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
 }
 
 LLVMValueRef build_add(LLVMGenerator *lg, LLVMValueRef left, LLVMValueRef right, bool f) {
-  return f ? LLVMBuildAdd(lg->builder, left, right, "tmp") : LLVMBuildFAdd(lg->builder, left, right, "tmp");
+  return f == false ? LLVMBuildAdd(lg->builder, left, right, "tmp") : LLVMBuildFAdd(lg->builder, left, right, "tmp");
 }
 
 
@@ -255,29 +255,36 @@ LLVMValueRef create_binary(LLVMGenerator *lg, BinaryExpr expr) {
   // figure out if we need to do float operations
   bool lf = false;
   bool rf = false;
+  
   switch(expr.left->type->kind){
   case TYPE_F32:
   case TYPE_F64:
     lf = true;
+    break;
   default: lf = false;
   }
   switch(expr.right->type->kind){
   case TYPE_F32:
   case TYPE_F64:
     rf = true;
+    break;
   default: rf = false;
   }
   bool floating = rf || lf;
-
+  debug_log("operator %s and we are floating? %s for (%s, %s)\n",
+            token_kind_to_string(expr.operator), floating ? "yes" : "no",
+            type_kind_name(expr.left->type->kind),
+            type_kind_name(expr.right->type->kind));
+  
   switch (expr.operator) {
   case TOKEN_PLUS:
-    return !floating ? LLVMBuildAdd(b, left, right, "tmp") : LLVMBuildFAdd(b, left, right, "tmp");
+    return !floating ? LLVMBuildAdd(b, left, right, "tmp") : LLVMBuildFAdd(b, left, right, "tmpf");
   case TOKEN_MINUS:
-    return !floating ? LLVMBuildSub(b, left, right, "tmp") : LLVMBuildFSub(b, left, right, "tmp");
+    return !floating ? LLVMBuildSub(b, left, right, "tmp") : LLVMBuildFSub(b, left, right, "tmpf");
   case TOKEN_STAR:
-    return !floating ? LLVMBuildMul(b, left, right, "tmp") : LLVMBuildFMul(b, left, right, "tmp");
+    return !floating ? LLVMBuildMul(b, left, right, "tmp") : LLVMBuildFMul(b, left, right, "tmpf");
   case TOKEN_SLASH:
-    return !floating ? LLVMBuildSDiv(b, left, right, "tmp") : LLVMBuildFDiv(b, left, right, "tmp");
+    return !floating ? LLVMBuildSDiv(b, left, right, "tmp") : LLVMBuildFDiv(b, left, right, "tmpf");
 
   case TOKEN_LESS:
     return (!floating) ? LLVMBuildICmp(b, LLVMIntSLT, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOLT, left, right, "cond");
@@ -508,48 +515,100 @@ LLVMValueRef create_float_literal(LLVMGenerator *lg, Ast *stmt) {
   assert(0 && "Wrong type");
 }
 
+LLVMValueRef cast_float_to_float(
+    LLVMGenerator *lg,
+    LLVMValueRef value,
+    Type *from,
+    Type *to
+) {
+    if (from->kind == TYPE_F32 && to->kind == TYPE_F64) {
+        return LLVMBuildFPExt(
+            lg->builder,
+            value,
+            LLVMDoubleTypeInContext(lg->context),
+            "fpext"
+        );
+    }
 
-LLVMValueRef cast_float_to_float(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
-  if(from->kind == TYPE_F32 && to->kind == TYPE_F64) {
-    return
-      LLVMBuildFPExt(lg->builder,
-                     value,
-                     LLVMDoubleTypeInContext(lg->context),
-                     "fpext");
+    if (from->kind == TYPE_F64 && to->kind == TYPE_F32) {
+        return LLVMBuildFPTrunc(
+            lg->builder,
+            value,
+            LLVMFloatTypeInContext(lg->context),
+            "fptrunc"
+        );
     }
-  if(from->kind == TYPE_F64 && to->kind == TYPE_F32) {
-    return
-      LLVMBuildFPExt(lg->builder,
-                     value,
-                     LLVMFloatTypeInContext(lg->context),
-                     "fptrunc");
-    }
-  return value;
+    return value;
 }
 
-
-LLVMValueRef cast_int_to_int(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
-  if(from->kind == TYPE_F32 && to->kind == TYPE_F64) {
-    return
-      LLVMBuildFPExt(lg->builder,
-                     value,
-                     LLVMDoubleTypeInContext(lg->context),
-                     "fpext");
+unsigned get_int_bit_width(Type *type) {
+    switch (type->kind) {
+        case TYPE_BYTE:  return 8;
+        case TYPE_I16: return 16;
+        case TYPE_I32: return 32;
+        case TYPE_I64: return 64;
+        default:
+          assert(0 && "Not an integer type");
+            return 0;
     }
-  if(from->kind == TYPE_F64 && to->kind == TYPE_F32) {
-    return
-      LLVMBuildFPExt(lg->builder,
-                     value,
-                     LLVMFloatTypeInContext(lg->context),
-                     "fptrunc");
-    }
-  return value;
 }
 
-LLVMValueRef cast_float_to_int(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
-  printf("warning: TODO cast_float_to_int\n");
-  return value;
+LLVMValueRef cast_int_to_int(
+    LLVMGenerator *lg,
+    LLVMValueRef value,
+    Type *from,
+    Type *to
+) {
+
+  // if the value isnt int type return value
+  if (!(from->kind == TYPE_BYTE || from->kind == TYPE_I16 ||
+       from->kind == TYPE_I32 || from->kind == TYPE_I64 ||
+       from->kind == TYPE_BYTE || from->kind == TYPE_I16 ||
+       from->kind == TYPE_I32 || from->kind == TYPE_I64)) {
+    return value;
+  }
+  
+  unsigned from_bits = get_int_bit_width(from);
+  unsigned to_bits = get_int_bit_width(to);
+
+  if (from_bits < to_bits) {
+    return LLVMBuildSExt(
+                         lg->builder,
+                         value,
+                         get_llvm_type(lg, to),
+                         "sext"
+                        );
+  }
+
+  if (from_bits > to_bits) {
+    return LLVMBuildTrunc(
+                          lg->builder,
+                          value,
+                          get_llvm_type(lg, to),
+                          "trunc"
+                         );
+  }
+
+    return value;
 }
+
+LLVMValueRef cast_float_to_int(
+    LLVMGenerator *lg,
+    LLVMValueRef value,
+    Type *from,
+    Type *to
+) {
+    LLVMTypeRef target_type = get_llvm_type(lg, to);
+
+    return LLVMBuildFPToSI(
+                           lg->builder,
+                           value,
+                           target_type,
+                           "fptosi"
+                          );
+
+}
+
 LLVMValueRef cast_int_to_float(LLVMGenerator *lg, LLVMValueRef value, Type *from, Type *to) {
   LLVMTypeRef target = NULL;
 
@@ -589,6 +648,7 @@ LLVMValueRef create_cast(LLVMGenerator *lg, CastExpr cast) {
   value = cast_int_to_int(lg, value, cast.expression->type, cast.cast_type);
   value = cast_float_to_int(lg, value, cast.expression->type, cast.cast_type);
   value = cast_int_to_float(lg, value, cast.expression->type, cast.cast_type);
+
 
   /* print_ast(cast.expression, 0); */
   /* printf("%s\n", type_kind_name(cast.cast_type->kind)); */

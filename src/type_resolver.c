@@ -102,7 +102,12 @@ Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
         assert(0);
       }
 
-      node->value.variable_decl.initlizer->type = common;
+      /* if (initilizer_type->kind != common->kind) { */
+      /*   node->value.variable_decl.initlizer = implicit_cast(node->value.variable_decl.initlizer, common); */
+      /* } */
+
+
+      /* node->value.variable_decl.initlizer->type = common; */
 
       type = common;
     }
@@ -417,20 +422,26 @@ Type *resolve_assign(TypeResolver *resolver, Ast *node) {
   assert(node->kind == AST_ASSIGN);
 
   Type *left_type = resolve_type(resolver, node->value.assign_expr.left);
-  Type *value_type = resolve_type(resolver, node->value.assign_expr.value);  
-  
-  if (common_type(left_type, value_type) == NULL) {
+  Type *value_type = resolve_type(resolver, node->value.assign_expr.value);
+
+  Type *common = common_type(left_type, value_type);
+  if (common == NULL) {
     log_span(node->span, "error: Can't assign type '%s' to type '%s' \n",
              type_kind_name(left_type->kind),
             type_kind_name(value_type->kind));
     assert(0);
   }
 
-  //node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, left_type); 
-  node->value.assign_expr.value->type = left_type;
-  node->type = left_type;
+  /* if (value_type->kind != common->kind) { */
+  /*   node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, common); */
+  /* } */
 
-  return left_type;
+
+  //node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, left_type); 
+  node->value.assign_expr.value->type = common;
+  node->type = common;
+
+  return common;
 }
 
 Ast* implicit_cast(Ast* node, Type* t) {
