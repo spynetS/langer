@@ -450,11 +450,18 @@ Type *resolve_unary(TypeResolver *resolver, Ast *node) {
     UnaryExpr *expr = &node->value.unary_expr;
 
     expr->operand->type = resolve_type(resolver, expr->operand);
-    print_ast(expr->operand, 0);
-    if (expr->operator == TOKEN_STAR &&
-        expr->operand->type->kind == TYPE_POINTER) {
+
+    switch (expr->operator) {
+    case TOKEN_STAR:
+      if (expr->operand->type->kind != TYPE_POINTER) {
+        log_span(node->span, "Identifer was not a pointer");
+        assert(0);
+      }
       assert(expr->operand->type->Pointer.base != NULL);
       return expr->operand->type->Pointer.base;
+    default:
+      log_span(node->span, "Unary operator '%s' not supported", token_kind_to_string(expr->operator));
+      assert(0);
     }
     assert(0);
 }
