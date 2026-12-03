@@ -18,7 +18,7 @@
 
 char *std_path = "./std/";
 char *output_file = "a.out";
-int should_delete_tmp_files = 0; // 0: no, 1: yes 
+int should_delete_tmp_files = 1; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
 
 
@@ -33,8 +33,10 @@ void print_help() {
   printf("Langer (%s) is a toy systems language inspired by go, odin and c\n", VERSION);
   printf("Compile file using `langer ./main.l -o main` which outputs a `main` executable \n\n");
 
-  printf("-o      Output flag, what the main exeutable should be names\n");
   printf("run     Run flag, if a executable was made it will be run\n");
+  printf("-o      Output flag, what the main exeutable should be names\n");
+  printf("--no-clean     Will prevent the compiler from removing the llvm generated code");
+  
 }
 
 
@@ -50,8 +52,10 @@ void handle_args(int argc, char** argv, char*** files) {
     } else if (strcmp(argv[i], "-o") == 0) {
       output_file = strdup(argv[i + 1]);
       i++;
-    } else if (strcmp(argv[i], "run") == 0) {
+    } else if () {
       run = 1;
+    } else if (strcmp(argv[i], "--no-clean") == 0) {
+      should_delete_tmp_files = 0;
     } else {
       arrput(*files, argv[i]);
     }
