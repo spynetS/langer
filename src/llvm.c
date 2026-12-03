@@ -135,9 +135,7 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
     if (type->Array.runtime_sized == 1) {
       return LLVMPointerType(element_type, 0);
     }
-    // else we are sized array
-    printf("TODO change to 5\n");
-    return LLVMArrayType2(element_type,5);
+    return LLVMArrayType2(element_type, type->Array.length);
     break;
   default:
     printf("=============\n");
@@ -364,7 +362,37 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
+void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, size_t len) {
+  LLVMBuilderRef b = lg->builder;
+  LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
+  LLVMTypeRef idx_ty = LLVMTypeOf(index);
 
+  // Unsigned compare: a negative index becomes a huge number,
+  // so one check covers both i < 0 and i >= len.
+  LLVMValueRef len_val = LLVMConstInt(idx_ty, len, 0);
+  LLVMValueRef oob = LLVMBuildICmp(b, LLVMIntUGE, index, len_val, "oob");
+
+  LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlock(fn, "bounds.fail");
+  LLVMBasicBlockRef ok_bb   = LLVMAppendBasicBlock(fn, "bounds.ok");
+  LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+
+  // Failure path: call a runtime function that prints and exits
+  LLVMPositionBuilderAtEnd(b, fail_bb);
+  LLVMTypeRef params[] = { LLVMInt64Type(), LLVMInt64Type() };
+  LLVMTypeRef panic_ty = LLVMFunctionType(LLVMVoidType(), params, 2, 0);
+  LLVMValueRef panic = LLVMGetNamedFunction(lg->module, "std.panic_bounds");
+  if (!panic) panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+
+  LLVMValueRef args[] = {
+    LLVMBuildSExt(b, index, LLVMInt64Type(), ""),  // keep sign for a nice message
+    LLVMConstInt(LLVMInt64Type(), len, 0),
+  };
+  LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
+  LLVMBuildUnreachable(b);
+
+  // Continue normal codegen in the OK block
+  LLVMPositionBuilderAtEnd(b, ok_bb);
+}
 
 LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   LLVMValueRef base;
@@ -372,12 +400,10 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
 
   switch (expr.left->type->kind) {
   case TYPE_POINTER:
-    // The variable holds a pointer: load it, then index off it.
     base = create_stmt(lg, expr.left);
     elem_type = get_llvm_type(lg, expr.left->type->Pointer.base);
     break;
   case TYPE_ARRAY:
-    // The variable IS the storage: index off its address, no load.
     base =  generate_lvalue(lg, expr.left);
     elem_type = get_llvm_type(lg, expr.left->type->Array.element);
     break;
@@ -386,6 +412,25 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   }
 
   LLVMValueRef index = create_stmt(lg, expr.index);
+
+  // check bounds
+  if (expr.left->type->kind == TYPE_ARRAY) {
+        // 1. Compile-time check for constant indices
+    if (LLVMIsAConstantInt(index) && expr.left->type->Array.runtime_sized == 0) {
+      long long i = LLVMConstIntGetSExtValue(index);
+      if (i < 0 || i >= (long long)(expr.left->type->Array.length)) {
+        log_span(expr.left->span,
+                 "error: index %lld out of bounds for array of length %zu", i,
+                 expr.left->type->Array.length);
+        assert(0);
+      }
+    } else {
+      // 2. Runtime check for everything else
+      emit_bounds_check(lg, index, expr.left->type->Array.length);
+    }
+  }
+
+
   return LLVMBuildGEP2(lg->builder, elem_type, base, &index, 1, "index");
 }
 
