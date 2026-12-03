@@ -71,13 +71,19 @@ Ast *parse_or(Parser*);
 Ast *parse_assignment(Parser*);
 Ast *parse_expression(Parser*);
 
+Ast *parse_unary(Parser*);
+
 Ast *parse_stmt(Parser*);
 Ast *parse_block(Parser*);
 Ast *parse_function(Parser*);
 Ast *parse_struct_decl(Parser *p);
 
 Ast *parse_package_stmt(Parser *p);
+Ast *parse_import_stmt(Parser *p);
 Ast *parse_variable_decl(Parser *p);
+Ast *parse_return(Parser *p);
+Ast *parse_if_stmt(Parser *p);
+Ast *parse_while_stmt(Parser *p);
   
 Package *parse_package(Parser *p);
 

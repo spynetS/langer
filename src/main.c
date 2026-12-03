@@ -14,10 +14,14 @@
 #include "../include/stb_ds.h"
 #include "utils.h"
 #include "../include/sb.h"
+#define VERSION "0.0.1"
 
 
-char *std_path = "/home/spy/dev/langer/std/";
-int should_delete_tmp_files = 0; // 0: no, 1: yes 
+char *std_path = "./std/";
+char *output_file = "a.out";
+int should_delete_tmp_files = 1; // 0: no, 1: yes 
+int run = 0; // 0: doesnt run, 1: runs
+
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -25,12 +29,33 @@ void print_package(Package *package) {
     print_ast(package->declarations[i], 0);
   }
 }
+void print_help() {
+  printf("Langer (%s) is a toy systems language inspired by go, odin and c\n", VERSION);
+  printf("Compile file using `langer ./main.l -o main` which outputs a `main` executable \n\n");
+
+  printf("run     Run flag, if a executable was made it will be run\n");
+  printf("-o      Output flag, what the main exeutable should be names\n");
+  printf("--no-clean     Will prevent the compiler from removing the llvm generated code");
+  
+}
+
 
 void handle_args(int argc, char** argv, char*** files) {
+  if (argc == 1) {
+    print_help();
+    exit(0);
+  }
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-h") == 0) {
-      debug_log("Hello world!\n");
+      print_help();
       exit(0);
+    } else if (strcmp(argv[i], "-o") == 0) {
+      output_file = strdup(argv[i + 1]);
+      i++;
+    } else if (strcmp(argv[i], "run") == 0) {
+      run = 1;
+    } else if (strcmp(argv[i], "--no-clean") == 0) {
+      should_delete_tmp_files = 0;
     } else {
       arrput(*files, argv[i]);
     }
@@ -63,7 +88,8 @@ int compile_backend(char** files) {
   for(int i = 0; i < arrlen(files); i++) {
     sb_appendf(builder, "%s ", files[i]);
   }
-  sb_appendf(builder, "-o main");
+
+  sb_appendf(builder, "-o %s", output_file);
 
   int status = system(sb_concat(builder));
 
@@ -118,6 +144,12 @@ void append_files(const char *folder_path,
     closedir(dir);
 }
 
+int run_program(void) {
+  char program[255];
+  sprintf(program, "./%s", output_file);
+  return system(program);
+}
+
 int main(int argc, char** argv) {
 
   char **files = NULL;
@@ -153,56 +185,37 @@ int main(int argc, char** argv) {
     
     arrput(packages, package);
     arrput(symbol_tables, table);
-    print_package(package);
 
-    /* for (size_t i = 0; i < arrlen(token); i++) { */
-    /*   free_token(&token[i]); */
-    /* } */
-    /* arrfree(token); */
     free(input);
   }
   debug_log("===after parsing====\n");
   print_symbol_table(&root,0);
 
-
+  
   //  debug_log("### TYPE RESOLVER ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
-    debug_log("### TYPE RESOLVER %s###\n", package->package.value);
+    debug_log("### handle omports %s###\n", package->package.value);
 
-    if (strcmp(package->package.value, "main") == 0 ){
-      //assert(0);
-    }
+    // Handle imports
     for (int j = 0; j < arrlen(package->imports); j++) {
       // assert(0);
       //  I think here is searhcingfor the package
-      // and adding it to this scope
       ImportStmt stmt = package->imports[j]->value.import_stmt;
 
       Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
       if(found != NULL) {
-        Symbol *sym = malloc(sizeof(Symbol));
-        sym->node = found->node;
-        sym->kind = found->kind;
-        sym->type = found->type;
-        sym->scope = NULL;
-        sym->key = strdup(stmt.identifier);
-        sym->visibility = VIS_PRIVATE;
-
-        print_ast(sym->node, 0);
-        print_symbol(sym,0);
-        assert(sym->node != NULL);
-        assert(symbol_tables[i]->symbols != NULL);
-        
-        symbol_define(symbol_tables[i], sym);
-
-        //free(stmt.identifier);
+        symbol_add_import(symbol_tables[i], found, stmt.identifier);
       } else {
         log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
         assert(0);
       }
     }
-
+  }
+  
+  for (int i = 0; i < arrlen(files); i++) {
+    Package *package = packages[i];
+    debug_log("### type resolver %s###\n", package->package.value);
 
     // here we don't care about the individual expressions
     resolver.resolve_expr = false;
@@ -213,11 +226,15 @@ int main(int argc, char** argv) {
     debug_log("====AFTER RESOLVED====\n");
     print_symbol_table(&root, 0);
     debug_log("==========\n");
+  }
 
-    //    assert(0);
+  
+
+  for (int i = 0; i < arrlen(files); i++) {
+    Package *package = packages[i];
+    debug_log("### resolve expressions %s###\n", package->package.value);
 
     // for individual varaibles we want to check expressions? IDK why directly
-    
     resolver.resolve_expr = true;
     for(size_t i = 0; i < arrlen(root.symbols); i ++) {
       if(strcmp(root.symbols[i]->key, package->package.value) == 0)
@@ -237,12 +254,15 @@ int main(int argc, char** argv) {
   debug_log("### LLVM GENERATIONS ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
-
+    
     char *file_name = gen_package(package, symbol_tables[i]);
     arrput(irl_files, file_name);
   }
-
+  
   int status = compile_backend(irl_files);
+  if (status == 0 && run == 1) {
+    run_program();
+  }
+
   return status;
-  return 0;
 }

@@ -1,6 +1,7 @@
 #include "symbol_table.h"
 #include "../include/stb_ds.h"
 #include "ast.h"
+#include "type.h"
 #include "utils.h"
 #include "type_resolver.h"
 #include <assert.h>
@@ -78,8 +79,10 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
       Symbol *sym = symbol_create(node->value.function_decl.parameters[i]);
       sym->kind = SYMBOL_PARAMETER;
       // we insert at the begning beacuse we want the
-      // parameters at the bengning
-      arrins(table->symbols,0, sym);
+      // parameters at the bengning, before the body's locals.
+      // Insert at i, not 0: inserting every parameter at 0 would reverse them
+      // relative to the declaration and to Type.Function.parameters.
+      arrins(table->symbols, i, sym);
     }
 
     table->parent = root;
@@ -163,12 +166,25 @@ Symbol *symbol_lookup_path_str(SymbolTable *table, const char *name) {
 
 
 Symbol *symbol_lookup(SymbolTable *table, const char *key) {
+  
+
+
   for(int i = 0; i < arrlen(table->symbols); i ++) {
     Symbol *sym = table->symbols[i];
     if (strcmp(sym->key, key) == 0) {
       return sym;
     }
   }
+
+
+  for(int i = 0; i < arrlen(table->imports); i ++) {
+    Symbol *sym = table->imports[i];
+    printf("LOOKUP: %s == %s\n", key, sym->key);
+    if (strcmp(sym->key, key) == 0) {
+      return sym;
+    }
+  }
+
   if (table->parent != NULL) {
     return symbol_lookup(table->parent, key);
   }
@@ -176,9 +192,29 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key) {
   return NULL;
 }
 
+Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
+  Symbol *import_sym = malloc(sizeof(Symbol));
+  import_sym->kind = SYMBOL_IMPORT;
+  import_sym->key = strdup(key);
+  import_sym->visibility = VIS_PRIVATE;
+
+  import_sym->import.symbol = found;
+
+  printf("NODE\n");
+  print_ast(found->node, 0);
+  print_symbol(found,0);
+  //assert(import_sym->node != NULL);
+  // assert(table->imports == NULL);
+  debug_log("added import statement %s\n ", key);
+  
+  arrput(table->imports, import_sym);
+  return import_sym;
+}
+
 SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
   SymbolTable *table = malloc(sizeof(SymbolTable));
   table->symbols = NULL;
+  table->imports = NULL;
   table->parent = root;
   for (int i = 0; i < arrlen(blockstmt->stmts); i++) {
     //    print_ast( blockstmt->stmts[i], 0);
