@@ -414,9 +414,10 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   LLVMValueRef index = create_stmt(lg, expr.index);
 
   // check bounds
-  if (expr.left->type->kind == TYPE_ARRAY) {
+  // TODO make a runtime dynamic array
+  if (expr.left->type->kind == TYPE_ARRAY && expr.left->type->Array.runtime_sized == 0) {
         // 1. Compile-time check for constant indices
-    if (LLVMIsAConstantInt(index) && expr.left->type->Array.runtime_sized == 0) {
+    if (LLVMIsAConstantInt(index)) {
       long long i = LLVMConstIntGetSExtValue(index);
       if (i < 0 || i >= (long long)(expr.left->type->Array.length)) {
         log_span(expr.left->span,
