@@ -199,7 +199,6 @@ Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
 
   import_sym->import.symbol = found;
 
-  printf("NODE\n");
   print_ast(found->node, 0);
   print_symbol(found,0);
   //assert(import_sym->node != NULL);
