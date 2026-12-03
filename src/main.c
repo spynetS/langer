@@ -100,7 +100,7 @@ int compile_backend(char** files) {
 
   sb_free(builder);
 
-  if (status == 1 && should_delete_tmp_files == 1)
+  if (status == 0 && should_delete_tmp_files == 1)
     remove_backend_files(files);
   
   return 0;

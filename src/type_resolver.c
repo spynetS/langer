@@ -102,9 +102,12 @@ Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
         assert(0);
       }
 
-      /* if (initilizer_type->kind != common->kind) { */
-      /*   node->value.variable_decl.initlizer = implicit_cast(node->value.variable_decl.initlizer, common); */
-      /* } */
+      // this is beacuse if a double gets assiged by floats for example
+      // t : f64; t = 0.1 + 0.1
+      // here the binary expression needs to be cast to a double
+      if (initilizer_type->kind != common->kind) {
+        node->value.variable_decl.initlizer = implicit_cast(node->value.variable_decl.initlizer, common);
+      }
 
 
       /* node->value.variable_decl.initlizer->type = common; */
@@ -267,7 +270,7 @@ void resolve_block(TypeResolver *resolver, Ast *node, Type *return_type) {
         log_span(block.stmts[i]->value.return_stmt.value->span,
                  "error: wrong return type, expected '%s' got '%s'\n",
                  type_kind_name(return_type->kind),
-                type_kind_name(type->kind));
+                 type_kind_name(type->kind));
         assert(0);
       }
     }
@@ -374,23 +377,23 @@ bool is_int(Type *a) {
 }
 
 int integer_width(Type *type) {
-    switch (type->kind) {
-    case TYPE_BYTE:  return 8;
-    case TYPE_I16: return 16;
-    case TYPE_I32: return 32;
-    case TYPE_I64: return 64;
-    default:       return 0;
-    }
+  switch (type->kind) {
+  case TYPE_BYTE:  return 8;
+  case TYPE_I16: return 16;
+  case TYPE_I32: return 32;
+  case TYPE_I64: return 64;
+  default:       return 0;
+  }
 }
 
 Type *common_integer_type(Type *a, Type *b) {
-    int wa = integer_width(a);
-    int wb = integer_width(b);
+  int wa = integer_width(a);
+  int wb = integer_width(b);
 
-    if (wa == 0 || wb == 0)
-        return NULL;
+  if (wa == 0 || wb == 0)
+    return NULL;
 
-    return wa >= wb ? a : b;
+  return wa >= wb ? a : b;
 }
 
 Type *common_type(Type *a, Type *b) {
@@ -434,13 +437,19 @@ Type *resolve_assign(TypeResolver *resolver, Ast *node) {
   if (common == NULL) {
     log_span(node->span, "error: Can't assign type '%s' to type '%s' \n",
              type_kind_name(left_type->kind),
-            type_kind_name(value_type->kind));
+             type_kind_name(value_type->kind));
     assert(0);
   }
 
-  /* if (value_type->kind != common->kind) { */
-  /*   node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, common); */
-  /* } */
+  /* printf("the common is %s\n", type_kind_name(common->kind)); */
+  /* assert(0); */
+
+  // this is beacuse if a double gets assiged by floats for example
+  // t : f64; t = 0.1 + 0.1
+  // here the binary expression needs to be cast to a double
+  if (value_type->kind != common->kind) {
+    node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, common);
+  }
 
 
   //node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, left_type); 
@@ -462,25 +471,25 @@ Ast* implicit_cast(Ast* node, Type* t) {
   return new;
 }
 Type *resolve_unary(TypeResolver *resolver, Ast *node) {
-    debug_log("resolving unary\n");
-    assert(node->kind == AST_UNARY);
-    UnaryExpr *expr = &node->value.unary_expr;
+  debug_log("resolving unary\n");
+  assert(node->kind == AST_UNARY);
+  UnaryExpr *expr = &node->value.unary_expr;
 
-    expr->operand->type = resolve_type(resolver, expr->operand);
+  expr->operand->type = resolve_type(resolver, expr->operand);
 
-    switch (expr->operator) {
-    case TOKEN_STAR:
-      if (expr->operand->type->kind != TYPE_POINTER) {
-        log_span(node->span, "Identifer was not a pointer");
-        assert(0);
-      }
-      assert(expr->operand->type->Pointer.base != NULL);
-      return expr->operand->type->Pointer.base;
-    default:
-      log_span(node->span, "Unary operator '%s' not supported", token_kind_to_string(expr->operator));
+  switch (expr->operator) {
+  case TOKEN_STAR:
+    if (expr->operand->type->kind != TYPE_POINTER) {
+      log_span(node->span, "Identifer was not a pointer");
       assert(0);
     }
+    assert(expr->operand->type->Pointer.base != NULL);
+    return expr->operand->type->Pointer.base;
+  default:
+    log_span(node->span, "Unary operator '%s' not supported", token_kind_to_string(expr->operator));
     assert(0);
+  }
+  assert(0);
 }
 
 Type *resolve_binary(TypeResolver *resolver, Ast *node) {
@@ -671,7 +680,7 @@ void type_check_package(TypeResolver *resolver, Package *package) {
         break;
       Symbol *func =
         symbol_lookup_path_str(resolver->scope,
-                      package->declarations[i]->type->Function.name);
+                               package->declarations[i]->type->Function.name);
       if(func == NULL) {
         print_ast(package->declarations[i], 0);
         log_span(package->declarations[i]->span, "Couldn't find function symbol\n");
