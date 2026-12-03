@@ -364,23 +364,29 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
-LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
-  LLVMValueRef ptr = create_stmt(lg, expr.left);
-  LLVMTypeRef llvm_type = NULL;
-  if (expr.left->type->kind == TYPE_POINTER)
-    llvm_type = get_llvm_type(lg, expr.left->type->Pointer.base);
-  else {
-    assert(0 && "wrong type");
-  }
-    
-  LLVMValueRef index = create_stmt(lg, expr.index);
 
-  return LLVMBuildGEP2(lg->builder,
-                       llvm_type,
-                       ptr,
-                       &index,
-                       1,
-                       "index");
+
+LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
+  LLVMValueRef base;
+  LLVMTypeRef elem_type;
+
+  switch (expr.left->type->kind) {
+  case TYPE_POINTER:
+    // The variable holds a pointer: load it, then index off it.
+    base = create_stmt(lg, expr.left);
+    elem_type = get_llvm_type(lg, expr.left->type->Pointer.base);
+    break;
+  case TYPE_ARRAY:
+    // The variable IS the storage: index off its address, no load.
+    base =  generate_lvalue(lg, expr.left);
+    elem_type = get_llvm_type(lg, expr.left->type->Array.element);
+    break;
+  default:
+    assert(0 && "Not supported for indexing");
+  }
+
+  LLVMValueRef index = create_stmt(lg, expr.index);
+  return LLVMBuildGEP2(lg->builder, elem_type, base, &index, 1, "index");
 }
 
 LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
@@ -748,12 +754,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
       assert(stmt->value.variable_decl.type->value.array_type.size != NULL);
       print_ast(stmt->value.variable_decl.type->value.array_type.size, 0);
       LLVMValueRef size = create_stmt(lg, stmt->value.variable_decl.type->value.array_type.size);
-      var = LLVMBuildArrayAlloca(
-                                 lg->builder,
-                                 type,
+      var = LLVMBuildArrayAlloca(lg->builder,
+                                 get_llvm_type(lg, stmt->type->Array.element),
                                  size,
-                                 "alfred"
-                                );
+                                 "alfred");
     } else {
        var = LLVMBuildAlloca(lg->builder, type, name);
     }

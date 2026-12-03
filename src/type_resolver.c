@@ -564,7 +564,8 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
     assert(lt->Pointer.base != NULL);
     return lt->Pointer.base;
   case TYPE_ARRAY:
-    assert(0 && "ARRAY");
+    assert(lt->Array.element != NULL);
+    return lt->Array.element;
   case TYPE_STRUCT:
     assert(0 && "STRUCT");
   default:
