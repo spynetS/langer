@@ -72,6 +72,21 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
     assert(sym->type != NULL);
     return sym->type;
     break;
+  case AST_TYPE_ARRAY:
+    if (resolver == NULL)
+      return new_type(TYPE_RESOLVING);
+
+    // we want to resolve the sizes type aswell
+    // this is beacuse we will use the ast node later
+    resolve_type(resolver, atype->value.array_type.size);
+    type->kind = TYPE_ARRAY;
+    type->Array.element = resolve_type(resolver, atype->value.array_type.element_type);
+
+    // TODO check so the larger then -1
+    // TODO, check if the array type is runtime sized and what size else\n
+    type->Array.runtime_sized = 1;
+    
+    break;
   default:
     assert(0);
     break;
@@ -82,7 +97,10 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
 Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
   Type *type = NULL;
 
-  if (node->value.variable_decl.type != NULL ) {
+  if (node->value.variable_decl.type != NULL) {
+
+    resolve_type(resolver, node->value.variable_decl.type);
+    
     type =  convert_type(resolver, node->value.variable_decl.type);
     assert(type != NULL);
   }

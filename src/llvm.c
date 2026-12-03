@@ -130,7 +130,14 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
     panic("TODO LLVM FUNCTION TYPE");
     break;
   case TYPE_ARRAY:
-    panic("TODO GET LLVM ARRATYY");
+    LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
+    // if we are runtime sized we are infact a ptr bro
+    if (type->Array.runtime_sized == 1) {
+      return LLVMPointerType(element_type, 0);
+    }
+    // else we are sized array
+    printf("TODO change to 5\n");
+    return LLVMArrayType2(element_type,5);
     break;
   default:
     printf("=============\n");
@@ -733,9 +740,23 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
       log_span(stmt->value.variable_decl.initlizer->span, "error: Can't assign variable to type 'void'\n");
       assert(0);
     }
-    LLVMTypeRef type = get_llvm_type(lg, stmt->type);
-    LLVMValueRef var = LLVMBuildAlloca(lg->builder, type, name);
+    Ast *initlizer = stmt->value.variable_decl.initlizer;
 
+    LLVMTypeRef type = get_llvm_type(lg, stmt->type);
+    LLVMValueRef var = NULL;
+    if (stmt->type->kind == TYPE_ARRAY) {
+      assert(stmt->value.variable_decl.type->value.array_type.size != NULL);
+      print_ast(stmt->value.variable_decl.type->value.array_type.size, 0);
+      LLVMValueRef size = create_stmt(lg, stmt->value.variable_decl.type->value.array_type.size);
+      var = LLVMBuildArrayAlloca(
+                                 lg->builder,
+                                 type,
+                                 size,
+                                 "alfred"
+                                );
+    } else {
+       var = LLVMBuildAlloca(lg->builder, type, name);
+    }
 
     if(stmt->value.variable_decl.left->kind == AST_IDENTIFER){
       save_type(lg, name, type);
@@ -743,8 +764,8 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     } else {assert(0);};
 
 
-    if(stmt->value.variable_decl.initlizer != NULL) {
-      LLVMValueRef value = create_stmt(lg, stmt->value.variable_decl.initlizer);
+    if(initlizer != NULL) {
+      LLVMValueRef value = create_stmt(lg, initlizer);
       return LLVMBuildStore(lg->builder, value, var);
     }
 
