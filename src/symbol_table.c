@@ -1,6 +1,7 @@
 #include "symbol_table.h"
 #include "../include/stb_ds.h"
 #include "ast.h"
+#include "src/type.h"
 #include "utils.h"
 #include "type_resolver.h"
 #include <assert.h>
@@ -163,12 +164,25 @@ Symbol *symbol_lookup_path_str(SymbolTable *table, const char *name) {
 
 
 Symbol *symbol_lookup(SymbolTable *table, const char *key) {
+  
+
+
   for(int i = 0; i < arrlen(table->symbols); i ++) {
     Symbol *sym = table->symbols[i];
     if (strcmp(sym->key, key) == 0) {
       return sym;
     }
   }
+
+
+  for(int i = 0; i < arrlen(table->imports); i ++) {
+    Symbol *sym = table->imports[i];
+    printf("LOOKUP: %s == %s\n", key, sym->key);
+    if (strcmp(sym->key, key) == 0) {
+      return sym;
+    }
+  }
+
   if (table->parent != NULL) {
     return symbol_lookup(table->parent, key);
   }
@@ -176,9 +190,35 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key) {
   return NULL;
 }
 
+Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
+  Symbol *import_sym = malloc(sizeof(Symbol));
+  import_sym->node = found->node;
+  import_sym->kind = found->kind;
+
+  /* if (found->type == NULL) { */
+  /*   import_sym->type = malloc(sizeof(Type)); */
+  /*   import_sym->type->kind = TYPE_RESOLVING; */
+  /* } else { */
+    import_sym->type = found->type;
+    //  }
+
+  import_sym->scope = NULL;
+  import_sym->key = strdup(key);
+  import_sym->visibility = VIS_PRIVATE;
+
+  print_ast(import_sym->node, 0);
+  //print_import_symbol(import_sym,0);
+  assert(import_sym->node != NULL);
+  // assert(table->imports == NULL);
+  debug_log("added import statement %s\n ", key);
+  
+  arrput(table->imports, import_sym);
+}
+
 SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
   SymbolTable *table = malloc(sizeof(SymbolTable));
   table->symbols = NULL;
+  table->imports = NULL;
   table->parent = root;
   for (int i = 0; i < arrlen(blockstmt->stmts); i++) {
     //    print_ast( blockstmt->stmts[i], 0);

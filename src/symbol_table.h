@@ -16,6 +16,7 @@ typedef enum {
     SYMBOL_TYPE,
     SYMBOL_PARAMETER,
     SYMBOL_FIELD,
+    SYMBOL_IMPORT,
 } SymbolKind;
 
 typedef struct symbol_table SymbolTable;
@@ -27,12 +28,15 @@ typedef struct symbol {
   Ast *node;
   Visibility visibility;
   SymbolTable *scope;
+
+  const char *alias; // for import
 } Symbol;
 
 // can be seen as the scope
 typedef struct symbol_table {
   struct symbol_table *parent;
-  Symbol **symbols; //stb dynamic array
+  Symbol **symbols; // stb dynamic array
+  Symbol **imports; // Imported symbols
   Symbol *owner;
   
 } SymbolTable; 
@@ -45,6 +49,8 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key);
 Symbol *symbol_lookup_path(SymbolTable *table, MemberAccessExpr memexpr);
 Symbol *symbol_lookup_path_str(SymbolTable *table, const char *name);
 Symbol *symbol_lookup_package(SymbolTable *table, const char *key, SymbolTable *scope);
+
+Symbol *symbol_add_import(SymbolTable *table, Symbol *sym, const char *key);
 
 SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt);
 SymbolTable *symbol_table_package(SymbolTable *root, Package *package, const char* name);

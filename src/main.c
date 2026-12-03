@@ -16,7 +16,7 @@
 #include "../include/sb.h"
 #define VERSION "0.0.1"
 
-char *std_path = "./std/";
+char *std_path = "./1std/";
 char *output_file = "a.out";
 int should_delete_tmp_files = 0; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
@@ -180,12 +180,9 @@ int main(int argc, char** argv) {
     
     arrput(packages, package);
     arrput(symbol_tables, table);
-    print_package(package);
 
-    /* for (size_t i = 0; i < arrlen(token); i++) { */
-    /*   free_token(&token[i]); */
-    /* } */
-    /* arrfree(token); */
+    assert(0);
+
     free(input);
   }
   debug_log("===after parsing====\n");
@@ -197,9 +194,7 @@ int main(int argc, char** argv) {
     Package *package = packages[i];
     debug_log("### TYPE RESOLVER %s###\n", package->package.value);
 
-    if (strcmp(package->package.value, "main") == 0 ){
-      //assert(0);
-    }
+    // Handle imports
     for (int j = 0; j < arrlen(package->imports); j++) {
       // assert(0);
       //  I think here is searhcingfor the package
@@ -209,22 +204,7 @@ int main(int argc, char** argv) {
 
       Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
       if(found != NULL) {
-        Symbol *sym = malloc(sizeof(Symbol));
-        sym->node = found->node;
-        sym->kind = found->kind;
-        sym->type = found->type;
-        sym->scope = NULL;
-        sym->key = strdup(stmt.identifier);
-        sym->visibility = VIS_PRIVATE;
-
-        print_ast(sym->node, 0);
-        print_symbol(sym,0);
-        assert(sym->node != NULL);
-        assert(symbol_tables[i]->symbols != NULL);
-        
-        symbol_define(symbol_tables[i], sym);
-
-        //free(stmt.identifier);
+        symbol_add_import(symbol_tables[i], found, stmt.identifier);
       } else {
         log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
         assert(0);
@@ -245,7 +225,7 @@ int main(int argc, char** argv) {
     //    assert(0);
 
     // for individual varaibles we want to check expressions? IDK why directly
-    
+  
     resolver.resolve_expr = true;
     for(size_t i = 0; i < arrlen(root.symbols); i ++) {
       if(strcmp(root.symbols[i]->key, package->package.value) == 0)
