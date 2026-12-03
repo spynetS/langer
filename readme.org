@@ -13,11 +13,11 @@ It generates LLVM IRL wich then clang compiles to a executable.
 ** Hello World
 #+begin_src go
 package main;
-
-extern func printf(str: *char);
+// import print function
+import std.fmt.print;
 
 func main() : int {
-	printf("Hello World!\n");
+	print("Hello World!");
   return 0;
 }
 #+end_src
