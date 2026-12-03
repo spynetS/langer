@@ -685,39 +685,30 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
   case AST_UNARY            : assert(0); // TODO
   case AST_DECL             : assert(0); // TODO
-  case AST_INDEX            : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
-  case AST_MEMBER           :
-    return LLVMBuildLoad2(
-                          lg->builder,
-                          get_llvm_type(lg, stmt->type),
-                          create_member_access(lg, stmt->value.member_expr),
-                          "member"
-                         );
-    
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);
   case AST_BINARY           : return create_binary(lg, stmt->value.binary_expr);
   case AST_INTEGER_LITERAL  : return create_int_literal(lg, stmt);
   case AST_FLOAT_LITERAL    : return create_float_literal(lg, stmt);
   case AST_ASSIGN           : return create_assign(lg, stmt->value.assign_expr);
-  case AST_IDENTIFER:{
-    char *name = stmt->value.identifer_expr.value;
 
-    //LLVMTypeRef type = get_llvm_type(lg, stmt->type);
-    LLVMTypeRef type = get_type(lg, name);
-    LLVMValueRef ptr = shget(lg->values, name);
-
- 
-    assert(ptr != NULL);
-    assert(type != NULL);
-
+  case AST_INDEX:
+  case AST_MEMBER:
     return LLVMBuildLoad2(
                           lg->builder,
-                          type,  // The variable's LLVM type
-                          ptr,
-                          name
+                          get_llvm_type(lg, stmt->type),
+                          generate_lvalue(lg, stmt),
+                          "load"
+                         );
+  case AST_IDENTIFER:{
+    char *name = stmt->value.identifer_expr.value;
+    return LLVMBuildLoad2(
+                          lg->builder,
+                          get_type(lg, name), // we use get_type becuase 
+                          generate_lvalue(lg, stmt),
+                          "load"
                          );
   }
 
