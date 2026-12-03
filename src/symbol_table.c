@@ -192,23 +192,16 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key) {
 
 Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
   Symbol *import_sym = malloc(sizeof(Symbol));
-  import_sym->node = found->node;
-  import_sym->kind = found->kind;
-
-  /* if (found->type == NULL) { */
-  /*   import_sym->type = malloc(sizeof(Type)); */
-  /*   import_sym->type->kind = TYPE_RESOLVING; */
-  /* } else { */
-    import_sym->type = found->type;
-    //  }
-
-  import_sym->scope = NULL;
+  import_sym->kind = SYMBOL_IMPORT;
   import_sym->key = strdup(key);
   import_sym->visibility = VIS_PRIVATE;
 
-  print_ast(import_sym->node, 0);
-  //print_import_symbol(import_sym,0);
-  assert(import_sym->node != NULL);
+  import_sym->import.symbol = found;
+
+  printf("NODE\n");
+  print_ast(found->node, 0);
+  print_symbol(found,0);
+  //assert(import_sym->node != NULL);
   // assert(table->imports == NULL);
   debug_log("added import statement %s\n ", key);
   

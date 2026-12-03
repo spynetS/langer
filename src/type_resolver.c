@@ -132,6 +132,7 @@ Type *resolve_struct_decl (TypeResolver *resolver, Ast *node) {
 }
 
 Type *resolve_call(TypeResolver *resolver, Ast *node) {
+
   assert(node->kind == AST_CALL);
   
   Symbol *sym = NULL;
@@ -161,11 +162,17 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
     log_span(node->span, "error: Symbol not found\n");
     assert(0);
   }
-  
+
+  if (sym->kind == SYMBOL_IMPORT) {
+    assert(sym->import.symbol != NULL);
+    sym = sym->import.symbol;
+  }
+
   if (sym->type == NULL) {
+    debug_log("IN CALL the symbol type was null so we return as resolving\n");
     return new_type(TYPE_RESOLVING);
   }
-    
+
   size_t pl = arrlen(node->value.call_expr.parameters);
   if(!sym->type->Function.is_variadic && arrlen(sym->type->Function.parameters) != pl) {
     log_span(node->span, "error: function call parameters length mismatch\n");

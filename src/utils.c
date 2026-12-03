@@ -182,6 +182,7 @@ const char *symbol_kind_name(SymbolKind kind)
         case SYMBOL_PARAMETER: return "parameter";
         case SYMBOL_FIELD:     return "field";
         case SYMBOL_PACKAGE:   return "package";
+        case SYMBOL_IMPORT:   return "import";
         default:               return "unknown";
     }
 }

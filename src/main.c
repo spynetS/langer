@@ -181,25 +181,21 @@ int main(int argc, char** argv) {
     arrput(packages, package);
     arrput(symbol_tables, table);
 
-    assert(0);
-
     free(input);
   }
   debug_log("===after parsing====\n");
   print_symbol_table(&root,0);
 
-
+  
   //  debug_log("### TYPE RESOLVER ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
-    debug_log("### TYPE RESOLVER %s###\n", package->package.value);
+    debug_log("### handle omports %s###\n", package->package.value);
 
     // Handle imports
     for (int j = 0; j < arrlen(package->imports); j++) {
       // assert(0);
       //  I think here is searhcingfor the package
-      // and adding it to this scope
-      // TODO:(20261203-133026)
       ImportStmt stmt = package->imports[j]->value.import_stmt;
 
       Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
@@ -210,7 +206,11 @@ int main(int argc, char** argv) {
         assert(0);
       }
     }
-
+  }
+  
+  for (int i = 0; i < arrlen(files); i++) {
+    Package *package = packages[i];
+    debug_log("### type resolver %s###\n", package->package.value);
 
     // here we don't care about the individual expressions
     resolver.resolve_expr = false;
@@ -221,11 +221,15 @@ int main(int argc, char** argv) {
     debug_log("====AFTER RESOLVED====\n");
     print_symbol_table(&root, 0);
     debug_log("==========\n");
+  }
 
-    //    assert(0);
+  
+
+  for (int i = 0; i < arrlen(files); i++) {
+    Package *package = packages[i];
+    debug_log("### resolve expressions %s###\n", package->package.value);
 
     // for individual varaibles we want to check expressions? IDK why directly
-  
     resolver.resolve_expr = true;
     for(size_t i = 0; i < arrlen(root.symbols); i ++) {
       if(strcmp(root.symbols[i]->key, package->package.value) == 0)
@@ -245,11 +249,11 @@ int main(int argc, char** argv) {
   debug_log("### LLVM GENERATIONS ###\n");
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
-
+    
     char *file_name = gen_package(package, symbol_tables[i]);
     arrput(irl_files, file_name);
   }
-
+  
   int status = compile_backend(irl_files);
   if (status == 0 && run == 1) {
     run_program();

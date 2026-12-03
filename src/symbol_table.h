@@ -21,6 +21,13 @@ typedef enum {
 
 typedef struct symbol_table SymbolTable;
 
+typedef struct symbol Symbol;
+
+typedef struct import_symbol {
+  const char *alias;
+  Symbol *symbol;
+} ImportSymbol;
+
 typedef struct symbol {
   SymbolKind kind;
   const char *key;
@@ -28,9 +35,9 @@ typedef struct symbol {
   Ast *node;
   Visibility visibility;
   SymbolTable *scope;
-
-  const char *alias; // for import
+  struct import_symbol import;// used if the symbol is a import
 } Symbol;
+
 
 // can be seen as the scope
 typedef struct symbol_table {

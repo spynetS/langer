@@ -145,9 +145,9 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
 
 LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
   // TODO clean this up
+
   char name[256];
   Type* return_type = NULL;
-
   // first we retrive the name and return type of the function
   // that is called using the symbol table
   if(expr.left->kind == AST_MEMBER) {
@@ -160,9 +160,15 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
     // becuase the name can be without package prefix
     // foo(), instead of main.foo()
     // we need to find the symbol and use that name
-    Symbol *sym = symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
+    Symbol *sym =
+        symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
+    if (sym->kind == SYMBOL_IMPORT) {
+      sym = sym->import.symbol;
+    }
     assert(sym != NULL);
     assert(sym->kind == SYMBOL_FUNCTION);
+    assert(sym->type != NULL);
+    assert(sym->type->kind != TYPE_RESOLVING);
 
     snprintf(name, sizeof(name), "%s", sym->type->Function.name);
     return_type = sym->type->Function.return_type;
@@ -179,6 +185,10 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
     } else if(expr.left->kind == AST_IDENTIFER) {
       sym = symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
     }
+    if (sym->kind == SYMBOL_IMPORT) {
+      sym = sym->import.symbol;
+    }
+
 
     print_ast(expr.left, 0);
     assert(sym != NULL);
@@ -218,7 +228,6 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
 }
 
 LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
-
   if (expr.left->kind == AST_IDENTIFER) {
       LLVMValueRef ptr = shget(lg->values, expr.left->value.identifer_expr.value);
       assert(ptr != NULL);
@@ -636,17 +645,11 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_IDENTIFER:{
     char *name = stmt->value.identifer_expr.value;
 
-    /* printf("%s\n", type_kind_name(stmt->type->kind)); */
-
     //LLVMTypeRef type = get_llvm_type(lg, stmt->type);
     LLVMTypeRef type = get_type(lg, name);
     LLVMValueRef ptr = shget(lg->values, name);
 
-    /* if(strcmp(name, "d") == 0) { */
-      
-    /*   assert(0); */
-    /* } */
-
+ 
     assert(ptr != NULL);
     assert(type != NULL);
 
@@ -675,6 +678,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     char *name =
       stmt->value.variable_decl.left->value.identifer_expr.value;
 
+    if (stmt->type->kind == TYPE_VOID) {
+      log_span(stmt->value.variable_decl.initlizer->span, "error: Can't assign variable to type 'void'\n");
+      assert(0);
+    }
     LLVMTypeRef type = get_llvm_type(lg, stmt->type);
     LLVMValueRef var = LLVMBuildAlloca(lg->builder, type, name);
 
