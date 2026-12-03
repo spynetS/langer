@@ -52,7 +52,7 @@ void handle_args(int argc, char** argv, char*** files) {
     } else if (strcmp(argv[i], "-o") == 0) {
       output_file = strdup(argv[i + 1]);
       i++;
-    } else if () {
+    } else if (strcmp(argv[i], "run") == 0) {
       run = 1;
     } else if (strcmp(argv[i], "--no-clean") == 0) {
       should_delete_tmp_files = 0;
