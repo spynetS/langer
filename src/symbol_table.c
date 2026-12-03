@@ -179,7 +179,6 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key) {
 
   for(int i = 0; i < arrlen(table->imports); i ++) {
     Symbol *sym = table->imports[i];
-    printf("LOOKUP: %s == %s\n", key, sym->key);
     if (strcmp(sym->key, key) == 0) {
       return sym;
     }
