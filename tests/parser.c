@@ -678,21 +678,147 @@ MU_TEST(test_conditions) {
 }
 
 
-MU_TEST(test_cast) {
+MU_TEST(test_comparisons) {
+  struct { const char *src; TokenKind op; } cases[] = {
+    { "1 < 2",  TOKEN_LESS },
+    { "1 > 2",  TOKEN_GREATER },
+    { "1 <= 2", TOKEN_LE },
+    { "1 >= 2", TOKEN_GE },
+    { "1 == 2", TOKEN_EQUAL },
+    { "1 != 2", TOKEN_NOTEQUAL },
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    Parser p = {0};
+    p.tokens = get_tokens(cases[i].src);
+
+    Ast *e = parse_expression(&p);
+    mu_check(e->kind == AST_BINARY);
+    mu_check(e->value.binary_expr.operator == cases[i].op);
+    mu_check(e->value.binary_expr.left->kind == AST_INTEGER_LITERAL);
+    mu_check(e->value.binary_expr.right->kind == AST_INTEGER_LITERAL);
+  }
+}
+
+/* PENDING: the lexer emits TOKEN_MOD but parse_term() only folds STAR and
+   SLASH, so `7 % 2` parses as just `7` and leaves `% 2` unconsumed.
+   Enable in the suite once parse_term() handles TOKEN_MOD. */
+MU_TEST(test_mod) {
   Parser p = {0};
-  p.tokens = get_tokens("(f32)x");
+  p.tokens = get_tokens("7 % 2");
+
+  Ast* e = parse_expression(&p);
+  mu_check(e->kind == AST_BINARY);
+  mu_check(e->value.binary_expr.operator == TOKEN_MOD);
+}
+
+MU_TEST(test_while) {
+  Parser p = {0};
+  p.tokens = get_tokens("while i < 10 {\n}");
+
+  Ast* e = parse_stmt(&p);
+  mu_check(e->kind == AST_WHILE);
+  mu_check(e->value.while_stmt.condition != NULL);
+  mu_check(e->value.while_stmt.condition->kind == AST_BINARY);
+  mu_check(e->value.while_stmt.condition->value.binary_expr.operator == TOKEN_LESS);
+  mu_check(e->value.while_stmt.block != NULL);
+  mu_check(e->value.while_stmt.block->kind == AST_BLOCK);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("while true {\n  a := 1;\n}");
+  e = parse_stmt(&p);
+  mu_check(e->kind == AST_WHILE);
+  mu_check(e->value.while_stmt.condition->kind == AST_BOOL_LITERAL);
+  mu_check(arrlen(e->value.while_stmt.block->value.block_stmt.stmts) == 1);
+}
+
+MU_TEST(test_import) {
+  // `package` is the full dotted path that gets resolved, `identifier` is the
+  // trailing segment bound as the local name (see the import loop in main.c).
+  Parser p = {0};
+  p.tokens = get_tokens("import std.fmt.println;");
+
+  Ast* e = parse_import_stmt(&p);
+  mu_check(e->kind == AST_IMPORT);
+  mu_check(strcmp(e->value.import_stmt.package, "std.fmt.println") == 0);
+  mu_check(strcmp(e->value.import_stmt.identifier, "println") == 0);
+  mu_check(e->value.import_stmt.alias == NULL);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("import std.mem;");
+  e = parse_import_stmt(&p);
+  mu_check(e->kind == AST_IMPORT);
+  mu_check(strcmp(e->value.import_stmt.package, "std.mem") == 0);
+  mu_check(strcmp(e->value.import_stmt.identifier, "mem") == 0);
+}
+
+MU_TEST(test_block) {
+  Parser p = {0};
+  p.tokens = get_tokens("{\n a := 1;\n b := 2;\n return a;\n}");
+
+  Ast* e = parse_stmt(&p);
+  mu_check(e->kind == AST_BLOCK);
+  mu_check(arrlen(e->value.block_stmt.stmts) == 3);
+  mu_check(e->value.block_stmt.stmts[0]->kind == AST_VAR_DECL);
+  mu_check(e->value.block_stmt.stmts[1]->kind == AST_VAR_DECL);
+  mu_check(e->value.block_stmt.stmts[2]->kind == AST_RETURN);
+}
+
+MU_TEST(test_function_params) {
+  Parser p = {0};
+  p.tokens = get_tokens("func add(a: int, b: i16): i64 {\n return a;\n}");
+
+  Ast* e = parse_function(&p);
+  mu_check(e->kind == AST_FUNC_DECL);
+  mu_check(strcmp(e->value.function_decl.name, "add") == 0);
+  mu_check(arrlen(e->value.function_decl.parameters) == 2);
+  mu_check(e->value.function_decl.return_type != NULL);
+  mu_check(e->value.function_decl.return_type->kind == AST_TYPE_I64);
+  mu_check(e->value.function_decl.body != NULL);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("func noargs(): void {\n}");
+  e = parse_function(&p);
+  mu_check(e->kind == AST_FUNC_DECL);
+  mu_check(arrlen(e->value.function_decl.parameters) == 0);
+  mu_check(e->value.function_decl.return_type->kind == AST_TYPE_VOID);
+}
+
+MU_TEST(test_call_args) {
+  Parser p = {0};
+  p.tokens = get_tokens("foo(1, a, 2+3)");
+
+  Ast* e = parse_stmt(&p);
+  mu_check(e->kind == AST_CALL);
+  mu_check(arrlen(e->value.call_expr.parameters) == 3);
+  mu_check(e->value.call_expr.parameters[0]->kind == AST_INTEGER_LITERAL);
+  mu_check(e->value.call_expr.parameters[1]->kind == AST_IDENTIFER);
+  mu_check(e->value.call_expr.parameters[2]->kind == AST_BINARY);
+}
+
+MU_TEST(test_cast) {
+  // Casts are spelled `cast(T)expr`, and cast_type is an already-resolved
+  // Type* (parse_postfix runs it through convert_type), not an Ast*.
+  Parser p = {0};
+  p.tokens = get_tokens("cast(f32)x");
 
   Ast* e = parse_stmt(&p);
   mu_check(e->kind == AST_CAST);
   mu_check(e->value.cast_expr.expression->kind == AST_IDENTIFER);
-  mu_check(e->value.cast_expr.cast_type->kind == AST_TYPE_F32);
+  mu_check(e->value.cast_expr.cast_type->kind == TYPE_F32);
 
   p = (Parser){0};
-  p.tokens = get_tokens("(f32)1+1");
+  p.tokens = get_tokens("cast(f32)1+1");
   e = parse_stmt(&p);
   mu_check(e->kind == AST_CAST);
   mu_check(e->value.cast_expr.expression->kind == AST_BINARY);
-  mu_check(e->value.cast_expr.cast_type->kind == AST_TYPE_F32);
+  mu_check(e->value.cast_expr.cast_type->kind == TYPE_F32);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("cast(*Person)p");
+  e = parse_stmt(&p);
+  mu_check(e->kind == AST_CAST);
+  mu_check(e->value.cast_expr.cast_type->kind == TYPE_POINTER);
 }
 
 
@@ -717,10 +843,15 @@ MU_TEST_SUITE(test_suite_parser) {
 
   MU_RUN_TEST(test_or);
   MU_RUN_TEST(test_and);
+  MU_RUN_TEST(test_conditions);
+  MU_RUN_TEST(test_comparisons);
+  /* MU_RUN_TEST(test_mod); -- parse_term() does not handle TOKEN_MOD yet.
+     Referenced below so it keeps being compiled while it is disabled. */
+  (void)test_mod;
 
   MU_RUN_TEST(test_return);
   MU_RUN_TEST(test_return_expr);
-  
+
   MU_RUN_TEST(test_package);
   MU_RUN_TEST(test_package2);
   MU_RUN_TEST(test_package_fail);
@@ -731,11 +862,17 @@ MU_TEST_SUITE(test_suite_parser) {
   MU_RUN_TEST(test_function_decl);
   MU_RUN_TEST(test_function);
   MU_RUN_TEST(test_extern_function_decl);
-  
+  MU_RUN_TEST(test_function_params);
+
   MU_RUN_TEST(test_call);
+  MU_RUN_TEST(test_call_args);
   MU_RUN_TEST(test_member_access);
   MU_RUN_TEST(test_member_access2);
   MU_RUN_TEST(test_cast);
+
+  MU_RUN_TEST(test_block);
+  MU_RUN_TEST(test_while);
+  MU_RUN_TEST(test_import);
 
   MU_RUN_TEST(test_visibility_decl);
 

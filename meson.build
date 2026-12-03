@@ -65,24 +65,31 @@ langer = executable('langer',
 
 # --------------------------------------------------------------- Tests
 # Equivalent of the Makefile's `test` (silent) and `verbose` targets.
-#   meson setup build                      -> silent tests  (-DSILENT)
-#   meson setup build -Dverbose_tests=true -> verbose tests
-# test_c_args = common_c_args
+#   meson test -C build                 -> run the suites
+#   meson test -C build --verbose       -> show the suite output
+#
+# The suites print their own progress, so -DSILENT is always on here: the
+# compiler's debug_log() chatter would otherwise bury the results.
+test_c_args = common_c_args
+if not test_c_args.contains('-DSILENT')
+  test_c_args += ['-DSILENT']
+endif
 
-# test_deps = [
-#   cc.find_library('m'),
-#   cc.find_library('rt', required: false), # librt doesn't exist on macOS
-# ]
+test_deps = [
+  cc.find_library('m'),
+  cc.find_library('rt', required: false), # librt doesn't exist on macOS
+]
 
-# tests_exe = executable('tests',
-#   files('tests/tests.c') + lib_src,
-#   c_args: test_c_args,
-#   link_args: common_link_args,
-#   dependencies: test_deps,
-#   build_by_default: false,   # only built when running `meson test`
-# )
+# tests.c #includes the per-module suites, so it is the only source listed.
+tests_exe = executable('tests',
+  files('tests/tests.c') + lib_src,
+  c_args: test_c_args,
+  link_args: common_link_args,
+  dependencies: test_deps,
+  build_by_default: false,   # only built when running `meson test`
+)
 
-# test('langer unit tests', tests_exe,
-#   workdir: meson.project_source_root(),
-#   is_parallel: false,
-# )
+test('lexer', tests_exe, args: ['lexer'], workdir: meson.project_source_root())
+test('parser', tests_exe, args: ['parser'], workdir: meson.project_source_root())
+test('symbol_table', tests_exe, args: ['symbol_table'],
+  workdir: meson.project_source_root())

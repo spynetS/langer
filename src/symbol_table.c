@@ -1,7 +1,7 @@
 #include "symbol_table.h"
 #include "../include/stb_ds.h"
 #include "ast.h"
-#include "src/type.h"
+#include "type.h"
 #include "utils.h"
 #include "type_resolver.h"
 #include <assert.h>
@@ -79,8 +79,10 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
       Symbol *sym = symbol_create(node->value.function_decl.parameters[i]);
       sym->kind = SYMBOL_PARAMETER;
       // we insert at the begning beacuse we want the
-      // parameters at the bengning
-      arrins(table->symbols,0, sym);
+      // parameters at the bengning, before the body's locals.
+      // Insert at i, not 0: inserting every parameter at 0 would reverse them
+      // relative to the declaration and to Type.Function.parameters.
+      arrins(table->symbols, i, sym);
     }
 
     table->parent = root;
@@ -206,6 +208,7 @@ Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
   debug_log("added import statement %s\n ", key);
   
   arrput(table->imports, import_sym);
+  return import_sym;
 }
 
 SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {

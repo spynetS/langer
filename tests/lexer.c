@@ -371,6 +371,90 @@ MU_TEST(test_visibility) {
   mu_check(tokens[1].kind == TOKEN_PUBLIC);
 }
 
+MU_TEST(test_remaining_keywords) {
+  Lexer lexer = {0};
+  lexer.bytes = "package import extern enum union for";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_PACKAGE);
+  mu_check(tokens[1].kind == TOKEN_IMPORT);
+  mu_check(tokens[2].kind == TOKEN_EXTERN);
+  mu_check(tokens[3].kind == TOKEN_ENUM);
+  mu_check(tokens[4].kind == TOKEN_UNION);
+  mu_check(tokens[5].kind == TOKEN_FOR);
+}
+
+MU_TEST(test_delimiters) {
+  Lexer lexer = {0};
+  lexer.bytes = "( ) { } [ ] , . ; :";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_LPAR);
+  mu_check(tokens[1].kind == TOKEN_RPAR);
+  mu_check(tokens[2].kind == TOKEN_LCBRACK);
+  mu_check(tokens[3].kind == TOKEN_RCBRACK);
+  mu_check(tokens[4].kind == TOKEN_LBRACK);
+  mu_check(tokens[5].kind == TOKEN_RBRACK);
+  mu_check(tokens[6].kind == TOKEN_COMMA);
+  mu_check(tokens[7].kind == TOKEN_DOT);
+  mu_check(tokens[8].kind == TOKEN_SEMICOLON);
+  mu_check(tokens[9].kind == TOKEN_COLON);
+}
+
+/* `&&` is deliberately *not* folded into a single TOKEN_AND by the lexer
+   (see the commented-out lex_two in lex()). parse_and() reconstructs the
+   operator from two adjacent TOKEN_AMPERs, so it depends on this. */
+MU_TEST(test_logical_and_is_two_ampers) {
+  Lexer lexer = {0};
+  lexer.bytes = "a && b";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_IDENTIFER);
+  mu_check(tokens[1].kind == TOKEN_AMPER);
+  mu_check(tokens[2].kind == TOKEN_AMPER);
+  mu_check(tokens[3].kind == TOKEN_IDENTIFER);
+}
+
+MU_TEST(test_eof_is_last_token) {
+  Lexer lexer = {0};
+  lexer.bytes = "a";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(arrlen(tokens) == 2);
+  mu_check(tokens[0].kind == TOKEN_IDENTIFER);
+  mu_check(tokens[arrlen(tokens) - 1].kind == TOKEN_EOF);
+}
+
+MU_TEST(test_empty_input) {
+  Lexer lexer = {0};
+  lexer.bytes = "";
+  lexer.bytes_length = 0;
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(arrlen(tokens) == 1);
+  mu_check(tokens[0].kind == TOKEN_EOF);
+}
+
+MU_TEST(test_spans) {
+  Lexer lexer = {0};
+  lexer.bytes = "ab\ncd";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].span.start.line == 1);
+  mu_check(tokens[1].span.start.line == 2);
+}
+
 
 
 MU_TEST_SUITE(test_suite_lexer) {
@@ -386,4 +470,10 @@ MU_TEST_SUITE(test_suite_lexer) {
   MU_RUN_TEST(test_person_program);
 
   MU_RUN_TEST(test_visibility);
+  MU_RUN_TEST(test_remaining_keywords);
+  MU_RUN_TEST(test_delimiters);
+  MU_RUN_TEST(test_logical_and_is_two_ampers);
+  MU_RUN_TEST(test_eof_is_last_token);
+  MU_RUN_TEST(test_empty_input);
+  MU_RUN_TEST(test_spans);
 }
