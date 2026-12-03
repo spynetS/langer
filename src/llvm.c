@@ -15,6 +15,7 @@
 #include "./utils.h"
 #include "../include/stb_ds.h"
 #include "lexer.h"
+#include "src/symbol_table.h"
 #include "./llvm.h"
 
 LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl struc);
@@ -147,6 +148,8 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
   char name[256];
   Type* return_type = NULL;
 
+  // first we retrive the name and return type of the function
+  // that is called using the symbol table
   if(expr.left->kind == AST_MEMBER) {
     Symbol *sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
     assert(sym != NULL);
@@ -156,10 +159,11 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
   } else if (expr.left->kind == AST_IDENTIFER) {
     // becuase the name can be without package prefix
     // foo(), instead of main.foo()
-    // we need to find the symvol and use that name
+    // we need to find the symbol and use that name
     Symbol *sym = symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
     assert(sym != NULL);
     assert(sym->kind == SYMBOL_FUNCTION);
+
     snprintf(name, sizeof(name), "%s", sym->type->Function.name);
     return_type = sym->type->Function.return_type;
   } else {
