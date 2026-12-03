@@ -15,7 +15,7 @@
 #include "./utils.h"
 #include "../include/stb_ds.h"
 #include "lexer.h"
-#include "src/symbol_table.h"
+#include "symbol_table.h"
 #include "./llvm.h"
 
 LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl struc);

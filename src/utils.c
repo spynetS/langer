@@ -188,12 +188,15 @@ const char *symbol_kind_name(SymbolKind kind)
 }
 
 char *get_line(SourcePos pos) {
- 
+
+    // No source file to quote from (e.g. input lexed straight from a buffer).
+    // The caller still prints the message, just without the source line.
+    if (pos.file == NULL)
+        return NULL;
+
     FILE *file = fopen(pos.file, "r");
-    if (!file) {
-        perror("fopen");
-        exit(0);
-    }
+    if (!file)
+        return NULL;
 
     char *line = NULL;
     size_t capacity = 256*2;
@@ -211,19 +214,23 @@ char *get_line(SourcePos pos) {
 
 void log_span(SourceSpan span, const char* fmt, ...) {
   char *line = get_line(span.start);
-  char *trimmed = line;
-  // remove newline
-  if (trimmed[strlen(line)] == '\0')
-    trimmed[strlen(line)-1] = '\0';
+  if (line != NULL) {
+    // remove the trailing newline, if there is one
+    size_t len = strlen(line);
+    if (len > 0 && line[len - 1] == '\n')
+      line[len - 1] = '\0';
+  }
 
   va_list args;
   va_start(args, fmt);
-  printf("%s:%d:%d: ", span.start.file, span.start.line, span.start.column);
+  printf("%s:%d:%d: ", span.start.file ? span.start.file : "<input>",
+         span.start.line, span.start.column);
   vprintf(fmt, args);
   va_end(args);
     printf("\n");
-  
+
   if (line != NULL) {
+    char *trimmed = line;
     printf("%s\n", trimmed);
     for(int i = 0; i < span.start.column-1; i ++){
       // if the char is tab we need to write a tab

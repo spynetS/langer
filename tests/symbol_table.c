@@ -27,7 +27,6 @@ Package *get_package_file(const char* val) {
 
 Package *get_package_str(const char* val) {
   Lexer lexer = {0};
-  size_t size = 0;
   lexer.bytes = (char*)val;
   lexer.bytes_length = strlen(val);
 
@@ -151,7 +150,7 @@ MU_TEST(test_sym_func) {
   mu_check(main->scope != NULL);
 }
 
-MU_TEST(test_sym_functest_sym_func_parameters) {
+MU_TEST(test_sym_func_parameters) {
   SymbolTable root = {0};
 
   symbol_table_package(&root, get_package_str(
@@ -233,6 +232,27 @@ MU_TEST(test_sym_pointer) {
   mu_check(a->type->kind == TYPE_POINTER);
   mu_check(a->type->Pointer.base != NULL);
   mu_check(a->type->Pointer.base->kind == TYPE_I32);
+}
+
+MU_TEST(test_sym_pointer_to_pointer) {
+  SymbolTable root = {0};
+
+  symbol_table_package(&root, get_package_str(
+    "package main;\n"
+    "a: **i16;\n"
+  ),"package main");
+
+  TypeResolver resolver = {0};
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  Type *type = root.symbols[0]->scope->symbols[0]->type;
+
+  mu_check(type->kind == TYPE_POINTER);
+  mu_check(type->Pointer.base != NULL);
+  mu_check(type->Pointer.base->kind == TYPE_POINTER);
+  mu_check(type->Pointer.base->Pointer.base != NULL);
+  mu_check(type->Pointer.base->Pointer.base->kind == TYPE_I16);
 }
 
 MU_TEST(test_sym_array) {
@@ -338,6 +358,8 @@ MU_TEST(test_sym_scope_tree) {
   Symbol *person = pkg->scope->symbols[0];
   Symbol *main = pkg->scope->symbols[1];
 
+  mu_check(strcmp(person->key, "Person") == 0);
+  mu_check(person->type->kind == TYPE_STRUCT);
 
   // MAYBE structs unions and enums should have a scope
   // where their symbols are stored?
@@ -402,6 +424,10 @@ MU_TEST(test_sym_type_checking) {
 }
 
 
+/* An unresolvable call is reported by resolve_call() with log_span() followed
+   by assert(false), which kills the process -- so the diagnostic itself can't
+   be asserted on from here. What *is* checkable is that building the symbol
+   table never invents a symbol for the callee. */
 MU_TEST(test_undefined_call) {
   SymbolTable root = {0};
 
@@ -412,8 +438,50 @@ MU_TEST(test_undefined_call) {
     "}"
   ),"package main");
 
+  SymbolTable *pkg = root.symbols[0]->scope;
+
+  mu_check(symbol_lookup(pkg, "main") != NULL);
+  mu_check(symbol_lookup(pkg, "foo") == NULL);
+
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main->scope != NULL);
+  mu_check(symbol_lookup(main->scope, "foo") == NULL);
+}
+
+/* End-to-end smoke test over a real source file: lex -> parse -> symbol table
+   -> type resolution. Relies on meson's workdir being the project source root.
+   fibonacci.l is used because it has no imports, so it needs none of the
+   package-loading logic that lives in main.c. */
+MU_TEST(test_sym_example_file) {
+  Package *package = get_package_file("examples/fibonacci.l");
+  mu_check(package != NULL);
+
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
   TypeResolver resolver = {0};
   resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  mu_check(root.symbols[0]->kind == SYMBOL_PACKAGE);
+  SymbolTable *pkg = root.symbols[0]->scope;
+
+  Symbol *printf_sym = symbol_lookup(pkg, "printf");
+  mu_check(printf_sym != NULL);
+  mu_check(printf_sym->kind == SYMBOL_FUNCTION);
+  mu_check(printf_sym->node->value.function_decl.is_extern == true);
+
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main != NULL);
+  mu_check(main->kind == SYMBOL_FUNCTION);
+  mu_check(main->type->kind == TYPE_FUNCTION);
+  mu_check(main->type->Function.return_type->kind == TYPE_I32);
+
+  /* n, i, t1, t2, nextTerm all live in main's scope */
+  mu_check(main->scope != NULL);
+  mu_check(symbol_lookup(main->scope, "n")->type->kind == TYPE_I32);
+  mu_check(symbol_lookup(main->scope, "i")->type->kind == TYPE_I32);
+  mu_check(symbol_lookup(main->scope, "nextTerm")->type->kind == TYPE_F64);
 }
 
 MU_TEST_SUITE(test_suite_symbol_table) {
@@ -427,16 +495,26 @@ MU_TEST_SUITE(test_suite_symbol_table) {
 
   /* Functions */
   MU_RUN_TEST(test_sym_func);
-  //  MU_RUN_TEST(test_sym_func_parameters);
+  MU_RUN_TEST(test_sym_func_parameters);
   MU_RUN_TEST(test_sym_func_body);
 
-  /* /\* Compound types *\/ */
+  /* Compound types */
   MU_RUN_TEST(test_sym_pointer);
+  MU_RUN_TEST(test_sym_pointer_to_pointer);
+  /* PENDING: array types are unimplemented end to end -- parse_type() has no
+     `[N]T` case and convert_type()/resolve_type() assert on TYPE_ARRAY.
+     Enable both once arrays are supported. */
   /* MU_RUN_TEST(test_sym_array); */
   /* MU_RUN_TEST(test_sym_pointer_array); */
+  /* Referenced so they keep being compiled while they are disabled. */
+  (void)test_sym_array;
+  (void)test_sym_pointer_array;
 
-  /* /\* Scopes *\/ */
+  /* Scopes */
   MU_RUN_TEST(test_sym_scope_tree);
   MU_RUN_TEST(test_sym_type_checking);
   MU_RUN_TEST(test_undefined_call);
+
+  /* End to end */
+  MU_RUN_TEST(test_sym_example_file);
 }
