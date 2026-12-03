@@ -2,6 +2,6 @@
 
 - STATUS: OPEN
 - PRIORITY: 200
-- TAGS:
+- TAGS:feature
 
 No description.

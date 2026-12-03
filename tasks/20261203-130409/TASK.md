@@ -2,7 +2,10 @@
 
 - STATUS: OPEN
 - PRIORITY: 100
-- TAGS: [bug]
+- TAGS: bug
+
+
+When using imported symbols the compilation order seem to matter.
 
 ## If we have 
 
