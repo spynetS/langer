@@ -14,10 +14,14 @@
 #include "../include/stb_ds.h"
 #include "utils.h"
 #include "../include/sb.h"
-
+#define VERSION "0.0.1"
 
 char *std_path = "./std/";
-int should_delete_tmp_files = 1; // 0: no, 1: yes 
+char *output_file = "a.out";
+int should_delete_tmp_files = 0; // 0: no, 1: yes 
+int run = 0; // 0: doesnt run, 1: runs
+
+
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -25,12 +29,29 @@ void print_package(Package *package) {
     print_ast(package->declarations[i], 0);
   }
 }
+void print_help() {
+  printf("Langer (%s) is a toy systems language inspired by go, odin and c\n", VERSION);
+  printf("Compile file using `langer ./main.l -o main` which outputs a `main` executable \n\n");
+
+  printf("-o      Output flag, what the main exeutable should be names\n");
+  printf("run     Run flag, if a executable was made it will be run\n");
+}
+
 
 void handle_args(int argc, char** argv, char*** files) {
+  if (argc == 1) {
+    print_help();
+    exit(0);
+  }
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-h") == 0) {
-      debug_log("Hello world!\n");
+      print_help();
       exit(0);
+    } else if (strcmp(argv[i], "-o") == 0) {
+      output_file = strdup(argv[i + 1]);
+      i++;
+    } else if (strcmp(argv[i], "run") == 0) {
+      run = 1;
     } else {
       arrput(*files, argv[i]);
     }
@@ -63,7 +84,7 @@ int compile_backend(char** files) {
   for(int i = 0; i < arrlen(files); i++) {
     sb_appendf(builder, "%s ", files[i]);
   }
-  sb_appendf(builder, "-o main");
+  sb_appendf(builder, "-o %s", output_file);
 
   int status = system(sb_concat(builder));
 
@@ -116,6 +137,12 @@ void append_files(const char *folder_path,
     }
 
     closedir(dir);
+}
+
+int run_program(void) {
+  char program[255];
+  sprintf(program, "./%s", output_file);
+  return system(program);
 }
 
 int main(int argc, char** argv) {
@@ -243,6 +270,9 @@ int main(int argc, char** argv) {
   }
 
   int status = compile_backend(irl_files);
+  if (status == 0 && run == 1) {
+    run_program();
+  }
+
   return status;
-  return 0;
 }
