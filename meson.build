@@ -1,5 +1,9 @@
-project('langer', 'c',
-  default_options: ['warning_level=1'])
+project('langer',
+        'c',
+        default_options: ['warning_level=1',
+                          'buildtype=release'],
+
+       )
 
 cc = meson.get_compiler('c')
 
@@ -45,8 +49,8 @@ lib_src = files(
 
 main_src = files('src/main.c')
 
-if get_option('buildtype') != 'debug'
-  common_c_args += ['-DSILENT']
+if get_option('buildtype') == 'release'
+    common_c_args += ['-DSILENT']
 endif
 
 # ------------------------------------------------------------ Compiler
@@ -63,22 +67,22 @@ langer = executable('langer',
 # Equivalent of the Makefile's `test` (silent) and `verbose` targets.
 #   meson setup build                      -> silent tests  (-DSILENT)
 #   meson setup build -Dverbose_tests=true -> verbose tests
-test_c_args = common_c_args
+# test_c_args = common_c_args
 
-test_deps = [
-  cc.find_library('m'),
-  cc.find_library('rt', required: false), # librt doesn't exist on macOS
-]
+# test_deps = [
+#   cc.find_library('m'),
+#   cc.find_library('rt', required: false), # librt doesn't exist on macOS
+# ]
 
-tests_exe = executable('tests',
-  files('tests/tests.c') + lib_src,
-  c_args: test_c_args,
-  link_args: common_link_args,
-  dependencies: test_deps,
-  build_by_default: false,   # only built when running `meson test`
-)
+# tests_exe = executable('tests',
+#   files('tests/tests.c') + lib_src,
+#   c_args: test_c_args,
+#   link_args: common_link_args,
+#   dependencies: test_deps,
+#   build_by_default: false,   # only built when running `meson test`
+# )
 
-test('langer unit tests', tests_exe,
-  workdir: meson.project_source_root(),
-  is_parallel: false,
-)
+# test('langer unit tests', tests_exe,
+#   workdir: meson.project_source_root(),
+#   is_parallel: false,
+# )

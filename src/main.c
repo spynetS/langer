@@ -16,7 +16,7 @@
 #include "../include/sb.h"
 #define VERSION "0.0.1"
 
-char *std_path = "./1std/";
+char *std_path = "./std/";
 char *output_file = "a.out";
 int should_delete_tmp_files = 0; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
@@ -84,6 +84,7 @@ int compile_backend(char** files) {
   for(int i = 0; i < arrlen(files); i++) {
     sb_appendf(builder, "%s ", files[i]);
   }
+
   sb_appendf(builder, "-o %s", output_file);
 
   int status = system(sb_concat(builder));
