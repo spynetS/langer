@@ -19,6 +19,28 @@ Type *new_type(TypeKind kind) {
   return type;
 }
 
+int eval_const_int(Ast *e, long long *out) {
+  long long a, b;
+  switch (e->kind) {
+  case AST_INTEGER_LITERAL:
+    *out = e->value.int_expr.value;
+    return 1;
+  case AST_BINARY:
+    if (!eval_const_int(e->value.binary_expr.left, &a) || !eval_const_int(e->value.binary_expr.right, &b))
+      return 0;
+    switch (e->value.binary_expr.operator) {
+    case TOKEN_PLUS: *out = a + b; return 1;
+    case TOKEN_MINUS: *out = a - b; return 1;
+    case TOKEN_STAR: *out = a * b; return 1;
+    default: return 0;
+    }
+  // case EXPR_IDENT: allow it if it refers to a `const` declaration
+  default:
+    return 0;  // function calls, variables, etc. are not constant
+  }
+}
+
+
 Type *convert_type(TypeResolver *resolver, Ast* atype) {
   Type *type = malloc(sizeof(Type));
   switch(atype->kind) {
@@ -72,6 +94,30 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
     assert(sym->type != NULL);
     return sym->type;
     break;
+  case AST_TYPE_ARRAY:
+    if (resolver == NULL)
+      return new_type(TYPE_RESOLVING);
+
+    // we want to resolve the sizes type aswell
+    // this is beacuse we will use the ast node later
+    resolve_type(resolver, atype->value.array_type.size);
+    type->kind = TYPE_ARRAY;
+    type->Array.element = resolve_type(resolver, atype->value.array_type.element_type);
+
+    long long out;
+    if (eval_const_int(atype->value.array_type.size, &out) == 1) {
+      type->Array.length = out;
+      type->Array.runtime_sized = 0;
+    } else {
+      type->Array.runtime_sized = 1;
+    }
+    
+
+    // TODO check so the larger then -1
+    // TODO, check if the array type is runtime sized and what size else\n
+
+    
+    break;
   default:
     assert(0);
     break;
@@ -82,7 +128,10 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
 Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
   Type *type = NULL;
 
-  if (node->value.variable_decl.type != NULL ) {
+  if (node->value.variable_decl.type != NULL) {
+
+    resolve_type(resolver, node->value.variable_decl.type);
+    
     type =  convert_type(resolver, node->value.variable_decl.type);
     assert(type != NULL);
   }
@@ -546,7 +595,8 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
     assert(lt->Pointer.base != NULL);
     return lt->Pointer.base;
   case TYPE_ARRAY:
-    assert(0 && "ARRAY");
+    assert(lt->Array.element != NULL);
+    return lt->Array.element;
   case TYPE_STRUCT:
     assert(0 && "STRUCT");
   default:

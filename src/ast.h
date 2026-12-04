@@ -217,7 +217,10 @@ typedef struct {
 } Package;
 
 
-
+typedef struct  {
+  Ast *element_type;
+  Ast *size;
+} ArrayType;
 
 typedef struct Ast {
   AstKind kind;
@@ -231,6 +234,7 @@ typedef struct Ast {
     CharExpr char_expr;
     StringExpr string_expr;
     IdentiferExpr identifer_expr;
+
 
     AssignExpr assign_expr;
     BinaryExpr binary_expr;
@@ -253,7 +257,8 @@ typedef struct Ast {
 
     PointerType pointer_type;
     NamedType named_type;
-    
+    ArrayType array_type;
+
 
   } value;
 

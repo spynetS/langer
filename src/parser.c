@@ -94,6 +94,14 @@ void print_ast(Ast *ast, int depth) {
     debug_log("<%s> ", type_kind_name(ast->type->kind));
 
   switch (ast->kind) {
+  case AST_TYPE_I32:
+    debug_log("i32\n");
+    break;
+  case AST_TYPE_ARRAY:
+    debug_log("ArrayType\n");
+    print_ast(ast->value.array_type.element_type, depth+1);
+    print_ast(ast->value.array_type.size, depth+1);
+    break;
   case AST_STRUCT_DECL:
     debug_log("Struct\n");
     for (int i = 0; i < arrlen(ast->value.struct_decl.members); i++) {
@@ -311,9 +319,28 @@ Ast *parse_type(Parser *p) {
     ast->kind = AST_TYPE_POINTER;
     ast->value.pointer_type.to = parse_type(p);
     break;
+  case TOKEN_LBRACK:
+    parser_next(p);
+    if (parser_peek(p).kind == TOKEN_RBRACK) {
+      // we are unsized arrays
+      assert(0);
+    }
 
+    Ast *size = parse_additive(p);
+    print_ast(size, 0);
+    parser_expect(p, TOKEN_RBRACK);
+
+    Ast *type = parse_type(p);
+
+    // we are a sized array
+    ast->kind = AST_TYPE_ARRAY;
+    ast->value.array_type.element_type = type;
+    ast->value.array_type.size = size;
+    print_ast(ast, 0);
+    break;
   default:
     log_span(next.span, "No type\n");
+    assert(0);
     break;
   }
 

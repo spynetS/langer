@@ -44,7 +44,8 @@ struct Type {
 
     struct {
       Type *element;
-      size_t length;
+      long long length;
+      int runtime_sized;
     } Array;
 
     struct FunctionType{

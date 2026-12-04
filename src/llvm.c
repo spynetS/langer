@@ -130,7 +130,12 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
     panic("TODO LLVM FUNCTION TYPE");
     break;
   case TYPE_ARRAY:
-    panic("TODO GET LLVM ARRATYY");
+    LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
+    // if we are runtime sized we are infact a ptr bro
+    if (type->Array.runtime_sized == 1) {
+      return LLVMPointerType(element_type, 0);
+    }
+    return LLVMArrayType2(element_type, type->Array.length);
     break;
   default:
     printf("=============\n");
@@ -357,23 +362,77 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
+void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, size_t len) {
+  LLVMBuilderRef b = lg->builder;
+  LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
+  LLVMTypeRef idx_ty = LLVMTypeOf(index);
+
+  // Unsigned compare: a negative index becomes a huge number,
+  // so one check covers both i < 0 and i >= len.
+  LLVMValueRef len_val = LLVMConstInt(idx_ty, len, 0);
+  LLVMValueRef oob = LLVMBuildICmp(b, LLVMIntUGE, index, len_val, "oob");
+
+  LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlock(fn, "bounds.fail");
+  LLVMBasicBlockRef ok_bb   = LLVMAppendBasicBlock(fn, "bounds.ok");
+  LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+
+  // Failure path: call a runtime function that prints and exits
+  LLVMPositionBuilderAtEnd(b, fail_bb);
+  LLVMTypeRef params[] = { LLVMInt64Type(), LLVMInt64Type() };
+  LLVMTypeRef panic_ty = LLVMFunctionType(LLVMVoidType(), params, 2, 0);
+  LLVMValueRef panic = LLVMGetNamedFunction(lg->module, "std.panic_bounds");
+  if (!panic) panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+
+  LLVMValueRef args[] = {
+    LLVMBuildSExt(b, index, LLVMInt64Type(), ""),  // keep sign for a nice message
+    LLVMConstInt(LLVMInt64Type(), len, 0),
+  };
+  LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
+  LLVMBuildUnreachable(b);
+
+  // Continue normal codegen in the OK block
+  LLVMPositionBuilderAtEnd(b, ok_bb);
+}
+
 LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
-  LLVMValueRef ptr = create_stmt(lg, expr.left);
-  LLVMTypeRef llvm_type = NULL;
-  if (expr.left->type->kind == TYPE_POINTER)
-    llvm_type = get_llvm_type(lg, expr.left->type->Pointer.base);
-  else {
-    assert(0 && "wrong type");
+  LLVMValueRef base;
+  LLVMTypeRef elem_type;
+
+  switch (expr.left->type->kind) {
+  case TYPE_POINTER:
+    base = create_stmt(lg, expr.left);
+    elem_type = get_llvm_type(lg, expr.left->type->Pointer.base);
+    break;
+  case TYPE_ARRAY:
+    base =  generate_lvalue(lg, expr.left);
+    elem_type = get_llvm_type(lg, expr.left->type->Array.element);
+    break;
+  default:
+    assert(0 && "Not supported for indexing");
   }
-    
+
   LLVMValueRef index = create_stmt(lg, expr.index);
 
-  return LLVMBuildGEP2(lg->builder,
-                       llvm_type,
-                       ptr,
-                       &index,
-                       1,
-                       "index");
+  // check bounds
+  // TODO make a runtime dynamic array
+  if (expr.left->type->kind == TYPE_ARRAY && expr.left->type->Array.runtime_sized == 0) {
+        // 1. Compile-time check for constant indices
+    if (LLVMIsAConstantInt(index)) {
+      long long i = LLVMConstIntGetSExtValue(index);
+      if (i < 0 || i >= (long long)(expr.left->type->Array.length)) {
+        log_span(expr.left->span,
+                 "error: index %lld out of bounds for array of length %zu", i,
+                 expr.left->type->Array.length);
+        assert(0);
+      }
+    } else {
+      // 2. Runtime check for everything else
+      emit_bounds_check(lg, index, expr.left->type->Array.length);
+    }
+  }
+
+
+  return LLVMBuildGEP2(lg->builder, elem_type, base, &index, 1, "index");
 }
 
 LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
@@ -733,9 +792,21 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
       log_span(stmt->value.variable_decl.initlizer->span, "error: Can't assign variable to type 'void'\n");
       assert(0);
     }
-    LLVMTypeRef type = get_llvm_type(lg, stmt->type);
-    LLVMValueRef var = LLVMBuildAlloca(lg->builder, type, name);
+    Ast *initlizer = stmt->value.variable_decl.initlizer;
 
+    LLVMTypeRef type = get_llvm_type(lg, stmt->type);
+    LLVMValueRef var = NULL;
+    if (stmt->type->kind == TYPE_ARRAY) {
+      assert(stmt->value.variable_decl.type->value.array_type.size != NULL);
+      print_ast(stmt->value.variable_decl.type->value.array_type.size, 0);
+      LLVMValueRef size = create_stmt(lg, stmt->value.variable_decl.type->value.array_type.size);
+      var = LLVMBuildArrayAlloca(lg->builder,
+                                 get_llvm_type(lg, stmt->type->Array.element),
+                                 size,
+                                 "alfred");
+    } else {
+       var = LLVMBuildAlloca(lg->builder, type, name);
+    }
 
     if(stmt->value.variable_decl.left->kind == AST_IDENTIFER){
       save_type(lg, name, type);
@@ -743,8 +814,8 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     } else {assert(0);};
 
 
-    if(stmt->value.variable_decl.initlizer != NULL) {
-      LLVMValueRef value = create_stmt(lg, stmt->value.variable_decl.initlizer);
+    if(initlizer != NULL) {
+      LLVMValueRef value = create_stmt(lg, initlizer);
       return LLVMBuildStore(lg->builder, value, var);
     }
 
