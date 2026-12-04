@@ -461,9 +461,12 @@ Ast *parse_primary(Parser *p) {
     Ast *expr = parse_expression(p);
     parser_expect(p, TOKEN_RPAR);
     return expr;
+  /* case TOKEN_EQUAL: */
+  /*   assert(0); */
+
   default:
-    debug_log("Primary error\n");
-    log_span(token.span, "Primary error\n");
+    debug_log("Primary error '%s'\n", token_kind_to_string(token.kind));
+    log_span(token.span, "Primary error '%s'\n", token_kind_to_string(token.kind));
     assert(0);
     return NULL;
   }
@@ -600,12 +603,13 @@ Ast *parse_additive(Parser *p) {
             break;
         }
 
+        
+
         debug_log("Found operators plus minus\n");
         parser_advance(p);
 
         Ast *right = parse_term(p);
         left = new_binary_expr(left, right, token.kind);
-
     }
 
     return left;
@@ -713,14 +717,37 @@ Ast *parse_variable_decl(Parser *p) {
 }
 
 Ast *parse_assignment(Parser* p) {
-  Ast* left = parse_or(p);
-  if (parser_is(p, TOKEN_ASSIGN)) {
+  Ast *left = parse_or(p);
+
+
+  if (parser_is(p, TOKEN_ASSIGN) || parser_is(p, TOKEN_PLUS_ASSIGN) ||
+      parser_is(p, TOKEN_MINUS_ASSIGN) || parser_is(p, TOKEN_MULT_ASSIGN) ||
+      parser_is(p, TOKEN_DIVIDE_ASSIGN)) {
+
+    TokenKind operator = TOKEN_INVALID;
+    // take previous because parser_is advances
+    switch (parser_previous(p).kind) {
+    case TOKEN_PLUS_ASSIGN   : operator = TOKEN_PLUS; break;
+    case TOKEN_MINUS_ASSIGN  : operator = TOKEN_MINUS; break;
+    case TOKEN_MULT_ASSIGN   : operator = TOKEN_STAR; break;
+    case TOKEN_DIVIDE_ASSIGN : operator = TOKEN_SLASH; break;
+    default                  : operator = TOKEN_INVALID; break;
+    }
+
     Ast *left_ = left;
     left = new_ast(AST_ASSIGN, left_->span);
     left->kind = AST_ASSIGN;
+
+    Ast *value = parse_or(p);
+    // if we had a operator assigner we want the new value
+    // to be a binary expression between the previous value (left_)
+    // and the assigne value (parse_or) and the operator
+    if (operator != TOKEN_INVALID) {
+      value = new_binary_expr(left_, value, operator);
+    } 
+
     left->value.assign_expr = (AssignExpr) {
-      left_,
-      parse_or(p)
+      left_, value
     };
   }
   // FIXME is itt right to peek span?

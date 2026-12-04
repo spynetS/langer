@@ -124,6 +124,42 @@ MU_TEST(test_operators) {
   mu_check(tokens[13].kind == TOKEN_NOTEQUAL);
 }
 
+/* The operator assigners are folded into one token by lex_two(), which is
+   what lets parse_assignment() tell `a += 1` from `a + (= 1)`. */
+MU_TEST(test_compound_assign_operators) {
+
+  Lexer lexer = {0};
+  lexer.bytes = "+= -= *= /=";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_PLUS_ASSIGN);
+  mu_check(tokens[1].kind == TOKEN_MINUS_ASSIGN);
+  mu_check(tokens[2].kind == TOKEN_MULT_ASSIGN);
+  mu_check(tokens[3].kind == TOKEN_DIVIDE_ASSIGN);
+  mu_check(tokens[4].kind == TOKEN_EOF);
+
+  /* no space is needed around them */
+  lexer = (Lexer){0};
+  lexer.bytes = "i+=1";
+  lexer.bytes_length = strlen(lexer.bytes);
+  tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_IDENTIFER);
+  mu_check(tokens[1].kind == TOKEN_PLUS_ASSIGN);
+  mu_check(tokens[2].kind == TOKEN_INTEGER_LITERAL);
+
+  /* a space splits them back into two tokens */
+  lexer = (Lexer){0};
+  lexer.bytes = "i + = 1";
+  lexer.bytes_length = strlen(lexer.bytes);
+  tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[1].kind == TOKEN_PLUS);
+  mu_check(tokens[2].kind == TOKEN_ASSIGN);
+}
+
 MU_TEST(test_comments) {
 
   Lexer lexer = {0};
@@ -465,6 +501,7 @@ MU_TEST_SUITE(test_suite_lexer) {
   MU_RUN_TEST(test_numbers);
   MU_RUN_TEST(test_chars);
   MU_RUN_TEST(test_operators);
+  MU_RUN_TEST(test_compound_assign_operators);
   MU_RUN_TEST(test_comments);
   MU_RUN_TEST(test_types);
   MU_RUN_TEST(test_person_program);

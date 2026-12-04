@@ -310,6 +310,10 @@ Token lex(Lexer *lexer) {
   //if      ( (token = lex_two(lexer, '&', '&', TOKEN_AND)).kind != TOKEN_INVALID){}
   if      ( (token = lex_two(lexer, '|', '|', TOKEN_OR)).kind != TOKEN_INVALID){}
   else if ( (token = lex_two(lexer, '=', '=', TOKEN_EQUAL)).kind != TOKEN_INVALID){}
+  else if ( (token = lex_two(lexer, '+', '=', TOKEN_PLUS_ASSIGN)).kind != TOKEN_INVALID){}
+  else if ( (token = lex_two(lexer, '-', '=', TOKEN_MINUS_ASSIGN)).kind != TOKEN_INVALID){}
+  else if ( (token = lex_two(lexer, '*', '=', TOKEN_MULT_ASSIGN)).kind != TOKEN_INVALID){}
+  else if ( (token = lex_two(lexer, '/', '=', TOKEN_DIVIDE_ASSIGN)).kind != TOKEN_INVALID){}
   else if ( (token = lex_two(lexer, '<','=', TOKEN_LE)).kind != TOKEN_INVALID){}
   else if ( (token = lex_two(lexer, '>','=', TOKEN_GE)).kind != TOKEN_INVALID){}
   else if ( (token = lex_two(lexer, '!','=', TOKEN_NOTEQUAL)).kind != TOKEN_INVALID){}
