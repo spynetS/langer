@@ -528,12 +528,19 @@ Type *resolve_unary(TypeResolver *resolver, Ast *node) {
 
   switch (expr->operator) {
   case TOKEN_STAR:
+    // dereferance
     if (expr->operand->type->kind != TYPE_POINTER) {
       log_span(node->span, "Identifer was not a pointer");
       assert(0);
     }
     assert(expr->operand->type->Pointer.base != NULL);
     return expr->operand->type->Pointer.base;
+  case TOKEN_AMPER:
+    // address of
+    Type *base = resolve_type(resolver, expr->operand);
+    Type *ptr = new_type(TYPE_POINTER);
+    ptr->Pointer.base = base;
+    return ptr;
   default:
     log_span(node->span, "Unary operator '%s' not supported", token_kind_to_string(expr->operator));
     assert(0);

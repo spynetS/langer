@@ -1,6 +1,6 @@
 # address of unary
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: feature
 

@@ -246,7 +246,14 @@ LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
     LLVMValueRef ptr = generate_lvalue(lg, expr.left);
     LLVMValueRef value = create_stmt(lg, expr.value);
     return LLVMBuildStore(lg->builder, value, ptr);
+  } else if (expr.left->kind == AST_UNARY && expr.left->value.unary_expr.operator == TOKEN_STAR) {
+        LLVMValueRef ptr = generate_lvalue(lg, expr.left);
+        LLVMValueRef value = create_stmt(lg, expr.value);
+        return LLVMBuildStore(lg->builder, value, ptr);
   }
+
+  log_span(expr.left->span, "error: type '%s' cant be assigned to \n", ast_kind_to_string(expr.left->kind));
+
   assert(0);
   return NULL;
 }
@@ -442,7 +449,7 @@ LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
         LLVMValueRef ptr_addr = generate_lvalue(lg, expr.operand);
 
         Type *ptr_type = expr.operand->type->Pointer.base;
-
+        
         // Load the actual pointer
         return LLVMBuildLoad2(
             lg->builder,
@@ -451,6 +458,8 @@ LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
             "deref"
         );
     }
+    case TOKEN_AMPER:
+      return generate_lvalue(lg, expr.operand);
     default:
         assert(0);
     }
@@ -470,7 +479,9 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
   }
   case AST_INDEX: return create_index_expr(lg, expr->value.index_expr);
   case AST_UNARY: return create_unary_expr(lg, expr->value.unary_expr);
-  default: assert(0);
+  default:
+    log_span(expr->span, "error: cant produce lvalue for '%s'\n", ast_kind_to_string(expr->kind));
+    assert(0);
   }
 }
 
@@ -742,7 +753,6 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_EXPR_STMT        : assert(0); // TODO
   case AST_CHAR_LITERAL     : assert(0); // TODO
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
-  case AST_UNARY            : assert(0); // TODO
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
@@ -752,7 +762,17 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_INTEGER_LITERAL  : return create_int_literal(lg, stmt);
   case AST_FLOAT_LITERAL    : return create_float_literal(lg, stmt);
   case AST_ASSIGN           : return create_assign(lg, stmt->value.assign_expr);
-
+  case AST_UNARY:
+    UnaryExpr u = stmt->value.unary_expr;
+    switch (u.operator) {
+    case TOKEN_AMPER:
+      return generate_lvalue(lg, u.operand);
+    case TOKEN_STAR:
+      // this will go down and load it
+      break;
+    default:
+      assert(0);
+    }
   case AST_INDEX:
   case AST_MEMBER:
     return LLVMBuildLoad2(
