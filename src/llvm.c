@@ -246,7 +246,14 @@ LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
     LLVMValueRef ptr = generate_lvalue(lg, expr.left);
     LLVMValueRef value = create_stmt(lg, expr.value);
     return LLVMBuildStore(lg->builder, value, ptr);
+  } else if (expr.left->kind == AST_UNARY && expr.left->value.unary_expr.operator == TOKEN_STAR) {
+        LLVMValueRef ptr = generate_lvalue(lg, expr.left);
+        LLVMValueRef value = create_stmt(lg, expr.value);
+        return LLVMBuildStore(lg->builder, value, ptr);
   }
+
+  log_span(expr.left->span, "error: type '%s' cant be assigned to \n", ast_kind_to_string(expr.left->kind));
+
   assert(0);
   return NULL;
 }
