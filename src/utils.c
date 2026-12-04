@@ -58,6 +58,10 @@ const char *token_kind_to_string(TokenKind kind)
     case TOKEN_SLASH:    return "TOKEN_SLASH";
     case TOKEN_EQUAL:    return "TOKEN_EQUAL";
     case TOKEN_ASSIGN:   return "TOKEN_ASSIGN";
+    case TOKEN_PLUS_ASSIGN:   return "TOKEN_PLUS_ASSIGN";
+    case TOKEN_MINUS_ASSIGN:   return "TOKEN_MINUS_ASSIGN";
+    case TOKEN_MULT_ASSIGN:   return "TOKEN_MULT_ASSIGN";
+    case TOKEN_DIVIDE_ASSIGN:   return "TOKEN_DIVIDE_ASSIGN";
     case TOKEN_AND:      return "TOKEN_AND";
     case TOKEN_OR:       return "TOKEN_OR";
     case TOKEN_AMPER:    return "TOKEN_AMPER";

@@ -234,22 +234,25 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
 
 LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
   if (expr.left->kind == AST_IDENTIFER) {
-      LLVMValueRef ptr = shget(lg->values, expr.left->value.identifer_expr.value);
-      assert(ptr != NULL);
-      LLVMValueRef value = create_stmt(lg, expr.value);
-      return LLVMBuildStore(lg->builder, value, ptr);
-  } else if (expr.left->kind == AST_MEMBER) {
+    LLVMValueRef ptr = shget(lg->values, expr.left->value.identifer_expr.value);
+    assert(ptr != NULL);
+    LLVMValueRef value = create_stmt(lg, expr.value);
+    return LLVMBuildStore(lg->builder, value, ptr);
+  }
+  else if (expr.left->kind == AST_MEMBER) {
     LLVMValueRef ptr = generate_lvalue(lg, expr.left);
     LLVMValueRef value = create_stmt(lg, expr.value);
     return LLVMBuildStore(lg->builder, value, ptr);
-  } else if (expr.left->kind == AST_INDEX) {
+  }
+  else if (expr.left->kind == AST_INDEX) {
     LLVMValueRef ptr = generate_lvalue(lg, expr.left);
     LLVMValueRef value = create_stmt(lg, expr.value);
     return LLVMBuildStore(lg->builder, value, ptr);
-  } else if (expr.left->kind == AST_UNARY && expr.left->value.unary_expr.operator == TOKEN_STAR) {
-        LLVMValueRef ptr = generate_lvalue(lg, expr.left);
-        LLVMValueRef value = create_stmt(lg, expr.value);
-        return LLVMBuildStore(lg->builder, value, ptr);
+  }
+  else if (expr.left->kind == AST_UNARY && expr.left->value.unary_expr.operator == TOKEN_STAR) {
+    LLVMValueRef ptr = generate_lvalue(lg, expr.left);
+    LLVMValueRef value = create_stmt(lg, expr.value);
+    return LLVMBuildStore(lg->builder, value, ptr);
   }
 
   log_span(expr.left->span, "error: type '%s' cant be assigned to \n", ast_kind_to_string(expr.left->kind));

@@ -273,6 +273,111 @@ MU_TEST(test_var_assign) {
   mu_check(e->kind == AST_ASSIGN);
 }
 
+/* parse_assignment() desugars the operator assigners: `a += 1` becomes
+   `a = a + 1`, so there is no AST_ASSIGN operator field to inspect -- the
+   operator shows up on the binary expression it builds for the value. */
+MU_TEST(test_operator_assign) {
+  struct { const char *src; TokenKind op; } cases[] = {
+    { "a += 1", TOKEN_PLUS  },
+    { "a -= 1", TOKEN_MINUS },
+    { "a *= 1", TOKEN_STAR  },
+    { "a /= 1", TOKEN_SLASH },
+  };
+
+  for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); i++) {
+    Parser p = {0};
+    p.tokens = get_tokens(cases[i].src);
+
+    Ast *e = parse_expression(&p);
+    mu_check(e->kind == AST_ASSIGN);
+    mu_check(e->value.assign_expr.left->kind == AST_IDENTIFER);
+    mu_check(strcmp(e->value.assign_expr.left->value.identifer_expr.value, "a") == 0);
+
+    Ast *value = e->value.assign_expr.value;
+    mu_check(value->kind == AST_BINARY);
+    mu_check(value->value.binary_expr.operator == cases[i].op);
+
+    /* the desugaring reuses the target node as the left operand, so the
+       target is read back as part of the value */
+    mu_check(value->value.binary_expr.left == e->value.assign_expr.left);
+    mu_check(value->value.binary_expr.right->kind == AST_INTEGER_LITERAL);
+    mu_check(value->value.binary_expr.right->value.int_expr.value == 1);
+  }
+
+  /* a plain `=` is not desugared, the value stays whatever was written */
+  Parser p = {0};
+  p.tokens = get_tokens("a = 1");
+  Ast *e = parse_expression(&p);
+  mu_check(e->kind == AST_ASSIGN);
+  mu_check(e->value.assign_expr.value->kind == AST_INTEGER_LITERAL);
+}
+
+/* The right hand side goes through parse_or(), so the whole expression is
+   the operand: `a += 1 + 2` is `a = a + (1 + 2)`, not `(a + 1) + 2`. */
+MU_TEST(test_operator_assign_rhs) {
+  Parser p = {0};
+  p.tokens = get_tokens("a += 1 + 2");
+
+  Ast *e = parse_expression(&p);
+  mu_check(e->kind == AST_ASSIGN);
+
+  Ast *value = e->value.assign_expr.value;
+  mu_check(value->kind == AST_BINARY);
+  mu_check(value->value.binary_expr.operator == TOKEN_PLUS);
+  mu_check(value->value.binary_expr.left->kind == AST_IDENTIFER);
+  mu_check(value->value.binary_expr.right->kind == AST_BINARY);
+  mu_check(value->value.binary_expr.right->value.binary_expr.left->value.int_expr.value == 1);
+  mu_check(value->value.binary_expr.right->value.binary_expr.right->value.int_expr.value == 2);
+
+  /* same for an operator that binds tighter than the one being desugared */
+  p = (Parser){0};
+  p.tokens = get_tokens("a *= b + c");
+  e = parse_expression(&p);
+  value = e->value.assign_expr.value;
+  mu_check(value->kind == AST_BINARY);
+  mu_check(value->value.binary_expr.operator == TOKEN_STAR);
+  mu_check(value->value.binary_expr.right->kind == AST_BINARY);
+  mu_check(value->value.binary_expr.right->value.binary_expr.operator == TOKEN_PLUS);
+
+  /* and a call on the right hand side */
+  p = (Parser){0};
+  p.tokens = get_tokens("a += foo(1)");
+  e = parse_expression(&p);
+  value = e->value.assign_expr.value;
+  mu_check(value->kind == AST_BINARY);
+  mu_check(value->value.binary_expr.right->kind == AST_CALL);
+}
+
+/* Any lvalue the plain `=` accepts also works with the operator assigners,
+   because the target is parsed by the same parse_or() call. */
+MU_TEST(test_operator_assign_targets) {
+  Parser p = {0};
+  p.tokens = get_tokens("asd[0] += 1");
+
+  Ast *e = parse_expression(&p);
+  mu_check(e->kind == AST_ASSIGN);
+  mu_check(e->value.assign_expr.left->kind == AST_INDEX);
+  mu_check(e->value.assign_expr.value->kind == AST_BINARY);
+  mu_check(e->value.assign_expr.value->value.binary_expr.left->kind == AST_INDEX);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("*ptr -= 1");
+  e = parse_expression(&p);
+  mu_check(e->kind == AST_ASSIGN);
+  mu_check(e->value.assign_expr.left->kind == AST_UNARY);
+  mu_check(e->value.assign_expr.left->value.unary_expr.operator == TOKEN_STAR);
+  mu_check(e->value.assign_expr.value->value.binary_expr.operator == TOKEN_MINUS);
+  mu_check(e->value.assign_expr.value->value.binary_expr.left->kind == AST_UNARY);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("person.age += 1");
+  e = parse_expression(&p);
+  mu_check(e->kind == AST_ASSIGN);
+  mu_check(e->value.assign_expr.left->kind == AST_MEMBER);
+  mu_check(strcmp(e->value.assign_expr.left->value.member_expr.member, "age") == 0);
+  mu_check(e->value.assign_expr.value->value.binary_expr.left->kind == AST_MEMBER);
+}
+
 MU_TEST(test_or) {
   Parser p = {0};
   p.tokens = get_tokens("foo || bar");
@@ -840,6 +945,9 @@ MU_TEST_SUITE(test_suite_parser) {
   MU_RUN_TEST(test_multiply);
 
   MU_RUN_TEST(test_var_assign);
+  MU_RUN_TEST(test_operator_assign);
+  MU_RUN_TEST(test_operator_assign_rhs);
+  MU_RUN_TEST(test_operator_assign_targets);
 
   MU_RUN_TEST(test_or);
   MU_RUN_TEST(test_and);
