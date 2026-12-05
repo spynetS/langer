@@ -143,6 +143,7 @@ const char *ast_kind_to_string(AstKind kind) {
         case AST_TYPE_F32:         return "TYPE_F32";
         case AST_TYPE_F64:         return "TYPE_F64";
 
+        case AST_TYPE_STRING:      return "TYPE_STRING";
         case AST_TYPE_NAME:        return "TYPE_NAME";
         case AST_TYPE_POINTER:     return "TYPE_POINTER";
         case AST_TYPE_ARRAY:       return "TYPE_ARRAY";

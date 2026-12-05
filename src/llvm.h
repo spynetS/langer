@@ -35,6 +35,8 @@ typedef struct {
   LLVMTypeRef f32;
   LLVMTypeRef f64;
 
+  LLVMTypeRef string;
+
   LLVMTypeEntry *types;
   LLVMValueEntry *values;
 
@@ -45,61 +47,10 @@ typedef struct {
 
 } LLVMGenerator;
 
-
+LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt);
 char *gen_package(Package *package, SymbolTable *root);
+
+
 
 #endif
 
-
-/*
-
-  example llvm builder code
-
-
-
-  LLVMTypeRef params[] = {
-  lg.i32,
-  lg.i32,
-  };
-
-  LLVMTypeRef fn_type =
-  LLVMFunctionType(
-  lg.i32,
-  params,
-  2,
-  0
-  );
-
-  LLVMValueRef function =
-  LLVMAddFunction(
-  module,
-  "main",
-  fn_type
-  );
-
-  LLVMBasicBlockRef entry =
-  LLVMAppendBasicBlockInContext(
-  context,
-  function,
-  "entry"
-  );
-
-  LLVMPositionBuilderAtEnd(builder, entry);
-
-  LLVMValueRef a =
-  LLVMGetParam(function, 0);
-
-  LLVMValueRef b =
-  LLVMGetParam(function, 1);
-
-  LLVMValueRef result =
-  LLVMBuildAdd(
-  builder,
-  a,
-  b,
-  "result"
-  );
-
-  LLVMBuildRet(builder, result);
-
-*/
