@@ -1,8 +1,6 @@
 #ifndef TYPE_H
 #define TYPE_H
 
-#include <stdio.h>
-
 typedef enum {
   TYPE_VOID,
   TYPE_BOOL,
@@ -32,6 +30,7 @@ typedef struct Type Type;
 typedef struct {
   char *name;
   Type *type;
+  //Ast *initilizer; // FIXME maybe not use ast here
 } Member;
 
 struct Type {

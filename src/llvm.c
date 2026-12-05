@@ -786,9 +786,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
                          );
   case AST_IDENTIFER:{
     char *name = stmt->value.identifer_expr.value;
+
     return LLVMBuildLoad2(
                           lg->builder,
-                          get_type(lg, name), // we use get_type becuase 
+                          get_type(lg, name), // we use get_type becuase (what?)
                           generate_lvalue(lg, stmt),
                           "load"
                          );
@@ -810,6 +811,29 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
 
     char *name =
       stmt->value.variable_decl.left->value.identifer_expr.value;
+
+    printf("VAR DECL %s\n", name);
+    if (lg->scurrent != NULL) {
+      Symbol *var = symbol_lookup(lg->scurrent, name);
+      // TODO does this work if the struct is defined somewhere else?
+      Symbol *struc = symbol_lookup(lg->scurrent, var->type->Struct.name);
+
+      print_symbol(struc, 0);
+      StructDecl decl = struc->node->value.struct_decl;
+
+      for (int i = 0; i < arrlen(decl.members); i++) {
+        //Member m = {0};
+
+        if (decl.members[i]->value.variable_decl.initlizer != NULL) {
+          Ast *initlizer = decl.members[i]->value.variable_decl.initlizer;
+          
+          assert(0);
+        }
+      }
+
+      assert(0);
+    }
+
 
     if (stmt->type->kind == TYPE_VOID) {
       log_span(stmt->value.variable_decl.initlizer->span, "error: Can't assign variable to type 'void'\n");
@@ -943,6 +967,14 @@ LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl decl) {
   struct_type.members = NULL;
   for (int i = 0; i < arrlen(decl.members); i++) {
     Member m = {0};
+
+    if (decl.members[i]->value.variable_decl.initlizer != NULL) {
+      print_ast(decl.members[i]->value.variable_decl.initlizer, 0);
+      //assert(0);
+
+    }
+
+
     m.name = strdup(decl.members[i]->value.variable_decl.left->value.identifer_expr.value);
     m.type = decl.members[i]->type;
     arrput(struct_type.members, m);
@@ -1056,7 +1088,12 @@ char *gen_package(Package *package, SymbolTable *root) {
 
     switch(package->declarations[i]->kind) {
     case AST_FUNC_DECL:
+      Symbol *func_symbol = symbol_lookup(
+          lg.sroot, package->declarations[i]->value.function_decl.name);
+      lg.scurrent = func_symbol->scope;
+
       LLVMValueRef func = create_function(&lg, package->declarations[i]);
+
       lg.current_function = NULL;
       if (strcmp(package->declarations[i]->value.function_decl.name, "main") ==
           0) {
