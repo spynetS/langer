@@ -304,6 +304,9 @@ Ast *parse_type(Parser *p) {
   case TOKEN_BOOL:
     ast->kind = AST_TYPE_BOOL;
     break;
+  case TOKEN_STRING:
+    ast->kind = AST_TYPE_STRING;
+    break;
   case TOKEN_IDENTIFER:
     ast->kind = AST_TYPE_NAME;
     p->pos --;

@@ -39,6 +39,7 @@ common_link_args = llvm_ldflags + llvm_libs + llvm_system_libs
 # Everything except main.c, so it can be shared with the test binary.
 lib_src = files(
   'src/lexer.c',
+  'src/llvm_string.c',
   'src/llvm.c',
   'src/parser.c',
   'src/symbol_table.c',
@@ -60,8 +61,6 @@ langer = executable('langer',
   link_args: common_link_args,
   install: false,
 )
-
-
 
 # --------------------------------------------------------------- Tests
 # Equivalent of the Makefile's `test` (silent) and `verbose` targets.

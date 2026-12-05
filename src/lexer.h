@@ -34,7 +34,8 @@ typedef enum TokenKind {
   TOKEN_I64,
   TOKEN_F32,
   TOKEN_F64,
-
+  TOKEN_STRING,
+  
   // IDENTIFERS
   TOKEN_IDENTIFER,
 
@@ -124,6 +125,7 @@ static const Keyword keywords[] = {
   { "i64",     TOKEN_I64 },
   { "f32",     TOKEN_F32 },
   { "f64",     TOKEN_F64 },
+  { "string",  TOKEN_STRING },
 };
 
 typedef struct {
