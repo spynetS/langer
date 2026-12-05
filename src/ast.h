@@ -64,6 +64,7 @@ typedef enum {
   AST_TYPE_F32,
   AST_TYPE_F64,
 
+  AST_TYPE_STRING,
   AST_TYPE_NAME,
   AST_TYPE_POINTER,
   AST_TYPE_ARRAY,
@@ -258,7 +259,6 @@ typedef struct Ast {
     PointerType pointer_type;
     NamedType named_type;
     ArrayType array_type;
-
 
   } value;
 

@@ -72,6 +72,9 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
   case AST_TYPE_F64:
     type->kind = TYPE_F64;
     break;
+  case AST_TYPE_STRING:
+    type->kind = TYPE_STRING;
+    break;
   case AST_TYPE_NAME:
     if (resolver == NULL) return new_type(TYPE_RESOLVING);
     // the ast node is a type
@@ -232,7 +235,7 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
 
   size_t pl = arrlen(node->value.call_expr.parameters);
   if(!sym->type->Function.is_variadic && arrlen(sym->type->Function.parameters) != pl) {
-    log_span(node->span, "error: function call parameters length mismatch\n");
+    log_span(node->span, "error: function call parameters length mismatch, wanted '%d' got '%d'\n", arrlen(sym->type->Function.parameters), pl);
     assert(0);
   }
 
@@ -251,11 +254,18 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
     /* printf("BAJS turn %s into %s\n", */
     /*        type_kind_name(node->value.call_expr.parameters[i]->type->kind), */
     /*        type_kind_name(common->kind)); */
+    /* assert(0); */
     /* print_ast(node->value.call_expr.parameters[i], 0); */
     
     // assert(0);
+
+
+
     node->value.call_expr.parameters[i] =
       implicit_cast(node->value.call_expr.parameters[i], common);
+
+
+
     //node->value.call_expr.parameters[i]->type = common;
     //    printf("%s %s \n",node->value.call_expr.left, type_kind_name(node->value.call_expr.parameters[i]->type->kind));
   }
@@ -285,7 +295,17 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
   if (left_type == NULL)
     return NULL;
 
-  if (left_type->kind != TYPE_STRUCT) {
+  // TODO change this, this is a hack
+  if (left_type->kind == TYPE_STRING) {
+    if(strcmp(expr.member, "len") == 0) return new_type(TYPE_I64);
+    if (strcmp(expr.member, "data") == 0) {
+      Type *type = new_type(TYPE_POINTER);
+      type->Pointer.base = new_type(TYPE_BYTE);
+      return type;
+    }
+  }
+
+  if (left_type->kind != TYPE_STRUCT ) {
     log_span(node->span,
              "error: cannot access member '%s' on non-struct type\n",
              expr.member);
@@ -496,7 +516,8 @@ Type *resolve_assign(TypeResolver *resolver, Ast *node) {
   // this is beacuse if a double gets assiged by floats for example
   // t : f64; t = 0.1 + 0.1
   // here the binary expression needs to be cast to a double
-  if (value_type->kind != common->kind) {
+  //printf("common: %s was: %s\n", type_kind_name(common->kind), type_kind_name(value_type->kind));
+    if (value_type->kind != common->kind) {
     node->value.assign_expr.value = implicit_cast(node->value.assign_expr.value, common);
   }
 
@@ -512,7 +533,7 @@ Ast* implicit_cast(Ast* node, Type* t) {
   assert(node != NULL);
   // if it already is the type we dont need to do anything
   if(node->type != NULL && node->type->kind == t->kind) return node;
-  
+
   Ast * new = new_ast(AST_CAST, node->span);
   new->value.cast_expr.expression = node;
   new->value.cast_expr.cast_type = t;
@@ -555,6 +576,13 @@ Type *resolve_binary(TypeResolver *resolver, Ast *node) {
 
   expr->left->type = resolve_type(resolver, expr->left);
   expr->right->type = resolve_type(resolver, expr->right);
+  
+  // TODO this should work in the future
+  /* if(expr->left->type->kind == TYPE_STRING || expr->right->type->kind == TYPE_STRING) { */
+  /*   log_span(node->span, "error: Cant do operation on strings!\n"); */
+  /*   assert(0); */
+  /* } */
+  
 
   assert(expr->left->type != NULL);
 
@@ -606,6 +634,9 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
     return lt->Array.element;
   case TYPE_STRUCT:
     assert(0 && "STRUCT");
+  case TYPE_STRING:
+    return new_type(TYPE_BYTE);
+    assert(0 && "STRING");
   default:
     assert(0 && "NOT IMPLEMENTED YET");
   }
@@ -708,6 +739,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_TYPE_NAME: return convert_type(resolver, node);
   case AST_TYPE_POINTER: return convert_type(resolver, node);
   case AST_TYPE_ARRAY: return convert_type(resolver, node);
+  case AST_TYPE_STRING: return convert_type(resolver, node);
 
   case AST_BLOCK: resolve_block(resolver, node, NULL); return new_type(TYPE_RESOLVING);
   case AST_WHILE: return resolve_while(resolver, node);

@@ -89,8 +89,9 @@ int compile_backend(char** files) {
     sb_appendf(builder, "%s ", files[i]);
   }
 
-  sb_appendf(builder, "-o %s", output_file);
+  sb_appendf(builder, "./std/runtime.c -o %s", output_file);
 
+  printf("running: %s\n", sb_concat(builder));
   int status = system(sb_concat(builder));
 
   if (status == -1) {
