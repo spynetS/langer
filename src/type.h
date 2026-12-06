@@ -1,8 +1,6 @@
 #ifndef TYPE_H
 #define TYPE_H
 
-#include <stdio.h>
-
 typedef enum {
   TYPE_VOID,
   TYPE_BOOL,

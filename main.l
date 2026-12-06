@@ -1,11 +1,18 @@
 package main;
-//import std.fmt.print;
+//import std.fmt.print_int;
 
-extern func printf(str: *char, val: double);
+extern func printf(fmt: *byte, bla: int, str: *byte): void;
+
+struct Person {
+	age : int = 23;
+	name : string = "alma";
+}
 
 func main() : int {
+	alfred : Person;
 
-	al :f64 = 0.1 + 0.1;
-	printf("%f\n",al);
-  return 0;
+	printf("%d %s\n", alfred.age, alfred.name);
+
+
+	return 0;
 }
