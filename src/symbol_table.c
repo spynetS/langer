@@ -21,7 +21,10 @@ Symbol *symbol_create(Ast *node) {
   case AST_VAR_DECL:
     ns->kind = SYMBOL_VARIABLE;
     ns->key =
-      strdup(node->value.variable_decl.left->value.identifer_expr.value);
+        strdup(node->value.variable_decl.left->value.identifer_expr.value);
+
+    
+
     ns->visibility = node->value.variable_decl.visibility;
     break;
   case AST_FUNC_DECL:
@@ -54,12 +57,30 @@ Symbol *symbol_create(Ast *node) {
   return ns;
 }
 
+bool symbol_exist(SymbolTable *table, const char *key) {
+
+  // if they key exists in this table
+  // tis is dublictes
+  for(int i = 0; i < arrlen(table->imports); i ++) {
+    Symbol *sym = table->imports[i];
+    if (strcmp(sym->key, key) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
   //Symbol *sym = symbol_create(node);
   if (sym == NULL) return NULL;
 
   Ast *node = sym->node;
+
+  if (symbol_exist(root, sym->key)) {
+    log_span(node->span, "error: '%s' already defined in scope\n", sym->key);
+    assert(0);
+    return NULL;
+  }
   
   // add scope to the ast nodes that have it
   SymbolTable *table;
@@ -82,6 +103,11 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
       // parameters at the bengning, before the body's locals.
       // Insert at i, not 0: inserting every parameter at 0 would reverse them
       // relative to the declaration and to Type.Function.parameters.
+      if (symbol_exist(table, sym->key)) {
+        log_span(node->span, "error: '%s' already defined in scope\n",
+                 sym->key);
+        continue;
+      }
       arrins(table->symbols, i, sym);
     }
 
@@ -213,7 +239,18 @@ SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
   table->parent = root;
   for (int i = 0; i < arrlen(blockstmt->stmts); i++) {
     //    print_ast( blockstmt->stmts[i], 0);
-    symbol_define(table, symbol_create(blockstmt->stmts[i]));      
+    Symbol *sym = symbol_create(blockstmt->stmts[i]);
+    // TODO here
+    assert(sym != NULL);
+    if (symbol_exist(root, sym->key)) {
+      assert(sym->node != NULL);
+      log_span(sym->node->span, "error: '%s' already defined in scope\n", sym->key);
+      assert(0);
+      return NULL;
+    }
+  
+
+    symbol_define(table, sym);
   }
   return table;
 }
