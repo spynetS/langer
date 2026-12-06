@@ -968,7 +968,7 @@ LLVMTypeRef create_function_type(LLVMGenerator *lg, struct FunctionType func) {
   }
 
   // create the type
-  LLVMTypeRef fn_type = LLVMFunctionType(get_llvm_type(lg, func.return_type), params, pl, 0);
+  LLVMTypeRef fn_type = LLVMFunctionType(get_llvm_type(lg, func.return_type), params, pl, func.is_variadic);
   free(params);
   
   save_type(lg, func.name, fn_type);
@@ -1151,10 +1151,7 @@ char *gen_package(Package *package, SymbolTable *root) {
   LLVMContextRef context = LLVMContextCreate();
 
   LLVMModuleRef module =
-    LLVMModuleCreateWithNameInContext(
-                                      package->package.value,
-                                      context
-                                     );
+    LLVMModuleCreateWithNameInContext(package->package.value, context);
   LLVMSetTarget(module, LLVMGetDefaultTargetTriple());
   LLVMBuilderRef builder =
     LLVMCreateBuilderInContext(context);
@@ -1189,6 +1186,7 @@ char *gen_package(Package *package, SymbolTable *root) {
 
     switch(package->declarations[i]->kind) {
     case AST_FUNC_DECL:
+      // here we update the current symboltable
       Symbol *func_symbol = symbol_lookup(lg.sroot, package->declarations[i]->value.function_decl.name);
       lg.scurrent = func_symbol->scope;
 

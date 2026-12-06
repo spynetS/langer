@@ -1,7 +1,9 @@
-# veradic functions
+# c style variadic functions
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 200
 - TAGS:feature
 
-No description.
+```go
+extern func printf(fmt: *char, ...): void;
+```

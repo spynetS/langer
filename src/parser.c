@@ -985,6 +985,22 @@ Ast *parse_function(Parser *p) {
   parser_expect(p, TOKEN_LPAR);
   if (parser_peek(p).kind != TOKEN_RPAR) {
     do{
+      // TODO(20261202-193936) make so we parse arguments instead
+      if (parser_is(p, TOKEN_DOT) && parser_is(p, TOKEN_DOT) &&
+          parser_is(p, TOKEN_DOT)) {
+
+        if (!func->value.function_decl.is_extern) {
+          log_span(span_combine(func->span, parser_peek(p).span),
+                   "error: can't use c style variadic parameters "
+                   "on non extern function\nhint: Use slices instead\n");
+          
+          assert(0);
+          continue;
+        }
+
+        func->value.function_decl.is_variadic = true;
+        continue;
+      }
       Ast *var = parse_variable_decl(p);
       debug_log("PARAMETER FOUND\n");
       print_ast(var, 0);

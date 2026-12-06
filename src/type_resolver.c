@@ -191,11 +191,9 @@ Type *resolve_struct_decl (TypeResolver *resolver, Ast *node) {
   return type;
 }
 
-Type *resolve_call(TypeResolver *resolver, Ast *node) {
-
-  assert(node->kind == AST_CALL);
-  
+Symbol *get_symbol(TypeResolver *resolver, Ast *node) {
   Symbol *sym = NULL;
+
   if(node->value.call_expr.left->kind == AST_MEMBER) {
     MemberAccessExpr path = node->value.call_expr.left->value.member_expr;
     sym = symbol_lookup_path(resolver->scope, path);
@@ -217,6 +215,14 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
     log_span(node->span, "error: Something wrong with call expression\n");
     assert(false);
   }
+  return sym;
+}
+
+Type *resolve_call(TypeResolver *resolver, Ast *node) {
+
+  assert(node->kind == AST_CALL);
+  
+  Symbol *sym = get_symbol(resolver, node);
   
   if (sym == NULL) {
     log_span(node->span, "error: Symbol not found\n");
@@ -234,13 +240,17 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
   }
 
   size_t pl = arrlen(node->value.call_expr.parameters);
-  if(!sym->type->Function.is_variadic && arrlen(sym->type->Function.parameters) != pl) {
+  size_t al = arrlen(sym->type->Function.parameters);
+  if(!sym->type->Function.is_variadic && al != pl) {
     log_span(node->span, "error: function call parameters length mismatch, wanted '%d' got '%d'\n", arrlen(sym->type->Function.parameters), pl);
     assert(0);
   }
 
   for(size_t i = 0; i < pl; i ++){
     Type *a = resolve_type(resolver, node->value.call_expr.parameters[i]);
+    if (i >= al)
+      continue;
+    
     Type *b = sym->type->Function.parameters[i];
 
 
@@ -371,6 +381,8 @@ Type *resolve_func_decl (TypeResolver *resolver, Ast *node) {
   Type *ftype = new_type(TYPE_FUNCTION);
   ftype->Function.return_type = convert_type(resolver, decl.return_type);
   ftype->Function.parameters = NULL;
+
+  ftype->Function.is_variadic = decl.is_variadic;
 
   ftype->Function.name = malloc(256);
 
@@ -611,6 +623,10 @@ Type *resolve_identifer(TypeResolver *resolver, Ast *node) {
 
 bool can_cast(TypeResolver *resolver, Type* a, Type* b) {
   if (is_numeric(a) && is_numeric(b)) {
+    return true;
+  } else if (a->kind == TYPE_POINTER &&
+             a->Pointer.base->kind == TYPE_BYTE &&
+             b->kind == TYPE_STRING) {
     return true;
   }
   return false;
