@@ -22,6 +22,69 @@ func main() : int {
 }
 #+end_src
 
+** Variables
+
+#+begin_src go
+package main;
+
+func main() : int {
+
+	// All ways to define and set value of a int
+	a : int;
+	a = 10;
+	b : int = 10;
+	c := 10;
+
+  return 0;
+}
+#+end_src
+
+** String
+
+#+begin_src go
+package main;
+
+import std.fmt.print;
+
+func main() : int {
+
+	str : string; // str := "a string"
+	str = "a string";
+	print(str);
+
+	// you can do simple operations on them
+	str += " a nother one";
+	print(str);
+
+	print("foo" + " and " + "bar");
+	
+  return 0;
+}
+#+end_src
+
+** Structs
+#+begin_src go
+package main;
+
+import std.fmt.print;
+
+struct Person {
+	name : string;
+	age : int = 18; // default value of struct
+}
+
+func main() : int {
+
+	bob : Person;
+	bob.name = "bob";
+	print(bob.name);
+	print_int(bob.age);
+
+
+	return 0;
+}
+#+end_src
+
 
 ** Building compiler
 
