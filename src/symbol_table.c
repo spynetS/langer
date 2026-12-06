@@ -61,8 +61,8 @@ bool symbol_exist(SymbolTable *table, const char *key) {
 
   // if they key exists in this table
   // tis is dublictes
-  for(int i = 0; i < arrlen(table->imports); i ++) {
-    Symbol *sym = table->imports[i];
+  for(int i = 0; i < arrlen(table->symbols); i ++) {
+    Symbol *sym = table->symbols[i];
     if (strcmp(sym->key, key) == 0) {
       return true;
     }
@@ -238,19 +238,19 @@ SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
   table->imports = NULL;
   table->parent = root;
   for (int i = 0; i < arrlen(blockstmt->stmts); i++) {
-    //    print_ast( blockstmt->stmts[i], 0);
     Symbol *sym = symbol_create(blockstmt->stmts[i]);
-    // TODO here
-    assert(sym != NULL);
-    if (symbol_exist(root, sym->key)) {
-      assert(sym->node != NULL);
-      log_span(sym->node->span, "error: '%s' already defined in scope\n", sym->key);
-      assert(0);
-      return NULL;
-    }
-  
 
-    symbol_define(table, sym);
+    if (sym != NULL) {
+      print_ast(blockstmt->stmts[i], 0);
+      printf("KEY: %s\n", sym->key);
+      if (symbol_exist(table, sym->key)) {
+        assert(sym->node != NULL);
+        log_span(sym->node->span, "error: '%s' already defined in scope\n", sym->key);
+        assert(0);
+        return NULL;
+      }
+      symbol_define(table, sym);
+    }
   }
   return table;
 }
