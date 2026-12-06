@@ -17,7 +17,7 @@
 #define VERSION "0.0.1"
 
 
-char *std_path = "./1std/";
+char *std_path = "./std/";
 char *output_file = "a.out";
 int should_delete_tmp_files = 1; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs

@@ -1189,8 +1189,7 @@ char *gen_package(Package *package, SymbolTable *root) {
 
     switch(package->declarations[i]->kind) {
     case AST_FUNC_DECL:
-      Symbol *func_symbol = symbol_lookup(
-          lg.sroot, package->declarations[i]->value.function_decl.name);
+      Symbol *func_symbol = symbol_lookup(lg.sroot, package->declarations[i]->value.function_decl.name);
       lg.scurrent = func_symbol->scope;
 
       LLVMValueRef func = create_function(&lg, package->declarations[i]);
@@ -1199,7 +1198,6 @@ char *gen_package(Package *package, SymbolTable *root) {
 
       if (strcmp(package->declarations[i]->value.function_decl.name, "main") == 0) {
         bool should_return = false;
-        //package->declarations[i]->value.function_decl.return_type->kind == TYPE_I32
         create_entry_point(&lg, func, should_return);
       }
 

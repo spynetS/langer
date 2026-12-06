@@ -30,7 +30,6 @@ typedef struct Type Type;
 typedef struct {
   char *name;
   Type *type;
-  //Ast *initilizer; // FIXME maybe not use ast here
 } Member;
 
 struct Type {
