@@ -1,6 +1,6 @@
 # Cant assign type array to type i32
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: bug
 
