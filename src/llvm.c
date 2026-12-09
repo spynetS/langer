@@ -427,13 +427,14 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   LLVMValueRef base;
   LLVMTypeRef elem_type;
   LLVMValueRef len = NULL; // NULL = no bounds check
-  
+
   switch (expr.left->type->kind) {
   case TYPE_POINTER:
     base = create_stmt(lg, expr.left);
     elem_type = get_llvm_type(lg, expr.left->type->Pointer.base);
     break;
   case TYPE_ARRAY:
+
     base =  generate_lvalue(lg, expr.left);
     elem_type = get_llvm_type(lg, expr.left->type->Array.element);
     if (!expr.left->type->Array.runtime_sized)
@@ -916,13 +917,17 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     } else {assert(0);};
 
 
-    if(initlizer != NULL) {
+    if (initlizer != NULL) {
       LLVMValueRef value = create_stmt(lg, initlizer);
       assert(stmt->type != NULL);
       return build_assign(lg, value, var, stmt->type->kind);
     } else {
       if (lg->scurrent != NULL) {
+
         Symbol *var_symbol = symbol_lookup(lg->scurrent, name);
+        if (var_symbol->type->kind != TYPE_STRUCT)
+          return var;
+        
         // TODO does this work if the struct is defined somewhere else?
         Symbol *struc = symbol_lookup(lg->scurrent, var_symbol->type->Struct.name);
 

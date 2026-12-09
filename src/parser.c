@@ -498,7 +498,7 @@ Ast *parse_postfix(Parser *p) {
     } else if (token.kind == TOKEN_LPAR) {
       // CALL
       Token t = parser_advance(p);
-
+      // handling casting (want to change this to c style??)
       if(left->kind == AST_IDENTIFER &&
          strcmp(left->value.identifer_expr.value, "cast") == 0){
         debug_log("Primary casting %s\n", token.lexeme);
@@ -638,16 +638,18 @@ Ast *parse_and(Parser *p) {
   Ast *left = parse_condition(p);
 
   while (1) {
-    if (parser_peek(p).kind != TOKEN_AMPER && parser_next(p).kind != TOKEN_AMPER) {
+    printf("%s %s\n", token_kind_to_string(parser_peek(p).kind), token_kind_to_string(parser_next(p).kind));
+    if (parser_peek(p).kind == TOKEN_AMPER && parser_next(p).kind == TOKEN_AMPER) {
+      debug_log("Found and operator\n");
+      assert(0);
+      parser_advance(p);
+      parser_advance(p);
+
+      Ast *right = parse_term(p);
+      left = new_binary_expr(left, right, TOKEN_AND);
+    } else {
       break;
     }
-
-    debug_log("Found and operator\n");
-    parser_advance(p);
-    parser_advance(p);
-
-    Ast *right = parse_term(p);
-    left = new_binary_expr(left, right, TOKEN_AND);
   }
 
   return left;

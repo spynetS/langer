@@ -21,7 +21,7 @@ char *std_path = "./std/";
 char *output_file = "a.out";
 int should_delete_tmp_files = 1; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
-
+int no_std = 0;
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -36,6 +36,7 @@ void print_help() {
   printf("run     Run flag, if a executable was made it will be run\n");
   printf("-o      Output flag, what the main exeutable should be names\n");
   printf("--no-clean     Will prevent the compiler from removing the llvm generated code");
+  printf("--no-std     Will prevent the compiler from compiling std code");
   
 }
 
@@ -56,6 +57,8 @@ void handle_args(int argc, char** argv, char*** files) {
       run = 1;
     } else if (strcmp(argv[i], "--no-clean") == 0) {
       should_delete_tmp_files = 0;
+    } else if (strcmp(argv[i], "--no-std") == 0) {
+      no_std = 1;
     } else {
       arrput(*files, argv[i]);
     }
@@ -152,12 +155,13 @@ int run_program(void) {
 }
 
 int main(int argc, char** argv) {
-
+  
   char **files = NULL;
-
-  append_files(std_path, ".l", &files);
-
   handle_args(argc, argv, &files);
+
+  if (!no_std)
+    append_files(std_path, ".l", &files);
+
   Package** packages = NULL;
   SymbolTable** symbol_tables = NULL;
 

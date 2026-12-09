@@ -229,15 +229,13 @@ Type *resolve_call(TypeResolver *resolver, Ast *node) {
     assert(0);
   }
 
-  if (sym->kind == SYMBOL_IMPORT) {
-    assert(sym->import.symbol != NULL);
-    sym = sym->import.symbol;
-  }
-
   if (sym->type == NULL) {
     debug_log("IN CALL the symbol type was null so we return as resolving\n");
     return new_type(TYPE_RESOLVING);
   }
+
+  print_ast(node, 0);
+  
 
   size_t pl = arrlen(node->value.call_expr.parameters);
   size_t al = arrlen(sym->type->Function.parameters);
