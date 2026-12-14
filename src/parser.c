@@ -798,9 +798,20 @@ Ast *parse_import_stmt(Parser *p) {
   sb_append(&sb, t.lexeme);
   while (parser_advance(p).kind == TOKEN_DOT) {
     sb_append(&sb, ".");
-    t = parser_expect(p, TOKEN_IDENTIFER);
-    identifer = t.lexeme;
-    sb_append(&sb, identifer);
+    t = parser_advance(p);
+    if (t.kind == TOKEN_IDENTIFER) {
+      identifer = t.lexeme;
+      sb_append(&sb, identifer);
+    } else if (t.kind == TOKEN_STAR) {
+      import->value.import_stmt.import_all = true;
+    } else {
+      log_span(parser_peek(p).span,
+               "unexpected token. wanted '%s,%s' but got '%s'\n",
+               token_kind_to_string(TOKEN_IDENTIFER),
+               token_kind_to_string(TOKEN_STAR),
+               token_kind_to_string(t.kind));
+    }
+
     if (t.kind == TOKEN_INVALID) import->kind = AST_INVALID;
   }
   import->value.import_stmt.package = sb_concat(&sb);

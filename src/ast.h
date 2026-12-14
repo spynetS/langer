@@ -131,9 +131,10 @@ typedef struct {
 } ReturnStmt;
 
 typedef struct {
-    char *package;
-    char *identifier; // NULL when importing the entire package
-    char *alias;      // NULL when no alias is specified
+  char *package;
+  char *identifier; // NULL when importing the entire package
+  char *alias;      // NULL when no alias is specified
+  bool import_all; // if we want to import everything .*
 } ImportStmt;
 
 typedef struct {
