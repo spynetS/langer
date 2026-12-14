@@ -17,7 +17,7 @@
 #define VERSION "0.0.1"
 
 
-char *std_path = "./std/";
+char *std_path = "/usr/share/langer/std/";
 char *output_file = "a.out";
 int should_delete_tmp_files = 1; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
@@ -35,17 +35,19 @@ void print_help() {
 
   printf("run     Run flag, if a executable was made it will be run\n");
   printf("-o      Output flag, what the main exeutable should be names\n");
-  printf("--no-clean     Will prevent the compiler from removing the llvm generated code");
-  printf("--no-std     Will prevent the compiler from compiling std code");
+  printf("--no-clean     Will prevent the compiler from removing the llvm generated code\n");
+  printf("--no-std     Will prevent the compiler from compiling std code\n");
   
 }
 
 
-void handle_args(int argc, char** argv, char*** files) {
+void handle_args(int argc, char** argv, char*** files, char ***linker_flags) {
   if (argc == 1) {
     print_help();
     exit(0);
   }
+  
+
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "-h") == 0) {
       print_help();
@@ -59,6 +61,8 @@ void handle_args(int argc, char** argv, char*** files) {
       should_delete_tmp_files = 0;
     } else if (strcmp(argv[i], "--no-std") == 0) {
       no_std = 1;
+    } else if (strcmp(argv[i], "-L") == 0) {
+      arrput(*linker_flags, argv[++i]);
     } else {
       arrput(*files, argv[i]);
     }
@@ -85,11 +89,14 @@ int remove_backend_files(char **files) {
   return 0;
 }
 
-int compile_backend(char** files) {
+int compile_backend(char** files, char** linker_flags) {
   StringBuilder *builder = sb_create();
   sb_appendf(builder, "clang ");
   for(int i = 0; i < arrlen(files); i++) {
     sb_appendf(builder, "%s ", files[i]);
+  }
+  for(int i = 0; i < arrlen(linker_flags); i++) {
+    sb_appendf(builder, "%s ", linker_flags[i]);
   }
 
   sb_appendf(builder, "./std/runtime.c -o %s", output_file);
@@ -157,7 +164,8 @@ int run_program(void) {
 int main(int argc, char** argv) {
   
   char **files = NULL;
-  handle_args(argc, argv, &files);
+  char **linker_flags = NULL;
+  handle_args(argc, argv, &files, &linker_flags);
 
   if (!no_std)
     append_files(std_path, ".l", &files);
@@ -264,7 +272,7 @@ int main(int argc, char** argv) {
     arrput(irl_files, file_name);
   }
   
-  int status = compile_backend(irl_files);
+  int status = compile_backend(irl_files, linker_flags);
   if (status == 0 && run == 1) {
     run_program();
   }
