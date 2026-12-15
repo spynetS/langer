@@ -638,7 +638,7 @@ Ast *parse_and(Parser *p) {
   Ast *left = parse_condition(p);
 
   while (1) {
-    printf("%s %s\n", token_kind_to_string(parser_peek(p).kind), token_kind_to_string(parser_next(p).kind));
+    //printf("%s %s\n", token_kind_to_string(parser_peek(p).kind), token_kind_to_string(parser_next(p).kind));
     if (parser_peek(p).kind == TOKEN_AMPER && parser_next(p).kind == TOKEN_AMPER) {
       debug_log("Found and operator\n");
       assert(0);

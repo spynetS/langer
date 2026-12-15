@@ -243,7 +243,7 @@ SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
 
     if (sym != NULL) {
       print_ast(blockstmt->stmts[i], 0);
-      printf("KEY: %s\n", sym->key);
+      //printf("KEY: %s\n", sym->key);
       if (symbol_exist(table, sym->key)) {
         assert(sym->node != NULL);
         log_span(sym->node->span, "error: '%s' already defined in scope\n", sym->key);
