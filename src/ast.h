@@ -52,6 +52,7 @@ typedef enum {
   AST_MEMBER,
   AST_INDEX,
   AST_CAST,
+  AST_SIZEOF,
   AST_COMPOUND_LITERAL,
   
   // Types
@@ -104,6 +105,12 @@ typedef struct {
   Ast *expression;
   Type *cast_type;
 } CastExpr;
+
+typedef struct {
+  Ast *expression;
+  Type *type;
+} SizeOfExpr;
+
 
 
 typedef struct {
@@ -245,6 +252,7 @@ typedef struct Ast {
     UnaryExpr unary_expr;
     IndexExpr index_expr;
     CastExpr cast_expr;
+    SizeOfExpr sizeof_expr;
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;

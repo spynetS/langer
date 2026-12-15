@@ -461,12 +461,28 @@ Ast *parse_primary(Parser *p) {
     };
     return ast;
   case TOKEN_LPAR:
-    Ast *expr = parse_expression(p);
+    ast = parse_expression(p);
     parser_expect(p, TOKEN_RPAR);
-    return expr;
-  /* case TOKEN_EQUAL: */
-  /*   assert(0); */
+    return ast;
+  case TOKEN_CAST: {
+    parser_expect(p, TOKEN_LPAR);
+    Type *type = convert_type(NULL, parse_type(p));
+    parser_expect(p, TOKEN_RPAR);
+    Ast *expr = parse_or(p);
+    ast = new_ast(AST_CAST, span_combine(token.span, expr->span));
+    ast->value.cast_expr.expression = expr;
+    ast->value.cast_expr.cast_type = type;
+    return ast;
+  }
+  case TOKEN_SIZEOF: {
+    parser_expect(p, TOKEN_LPAR);
+    Ast *expr = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
 
+    ast = new_ast(AST_SIZEOF, span_combine(token.span, expr->span));
+    ast->value.sizeof_expr.expression = expr;
+    return ast;
+  }
   default:
     debug_log("Primary error '%s'\n", token_kind_to_string(token.kind));
     log_span(token.span, "Primary error '%s'\n", token_kind_to_string(token.kind));
@@ -496,23 +512,10 @@ Ast *parse_postfix(Parser *p) {
       left->value.member_expr.member = id.lexeme;
       parser_skip(p, TOKEN_SEMICOLON);
     } else if (token.kind == TOKEN_LPAR) {
+      debug_log("parsing call\n");
       // CALL
       Token t = parser_advance(p);
-      // handling casting (want to change this to c style??)
-      if(left->kind == AST_IDENTIFER &&
-         strcmp(left->value.identifer_expr.value, "cast") == 0){
-        debug_log("Primary casting %s\n", token.lexeme);
-        Ast* ast = new_ast(AST_CAST, left->span);
-
-        Type* type = convert_type(NULL, parse_type(p));
-        assert(type != NULL);
-        ast->value.cast_expr.cast_type = type;
-        parser_skip(p, TOKEN_RPAR);
-        // TODO free left?
-        ast->value.cast_expr.expression = parse_or(p);
-        return ast;
-      }
-
+    
       Ast *left_ = left;
       left = new_ast(AST_CALL, span_combine(left->span, t.span));
       left->value.call_expr = (CallExpr){0};
@@ -521,7 +524,7 @@ Ast *parse_postfix(Parser *p) {
       if (parser_peek(p).kind != TOKEN_RPAR) {
         do{
           Ast *var = parse_or(p);
-          debug_log("PARAMETER FOUND\n");
+          debug_log("PARAMETER FOUND 1\n");
           print_ast(var, 0);
           debug_log("================\n");
           arrput(left->value.call_expr.parameters, var);
@@ -567,7 +570,7 @@ Ast *parse_unary(Parser *p) {
     print_token(parser_peek(p));
     return new_unary_expr(parse_unary(p), TOKEN_AMPER, span_combine(bef.span, parser_peek(p).span));
   }
-  if (parser_is(p, TOKEN_STAR)) {
+   if (parser_is(p, TOKEN_STAR)) {
     return new_unary_expr(parse_unary(p), TOKEN_STAR, span_combine(bef.span, parser_peek(p).span));
   }
 

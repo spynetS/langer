@@ -292,6 +292,29 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
         LLVMBuildStore(lg->builder, val, tmp);
         val = LLVMBuildLoad2(lg->builder, abi_ty, tmp, "abi.load");
       }
+    } else if (sym->type->Function.is_extern &&
+               sym->type->Function.is_variadic) {
+      // C default argument promotions for variadic arguments:
+      // bool/byte/i16 -> int (i32), f32 -> double (f64).
+      LLVMTypeRef vty = LLVMTypeOf(val);
+      LLVMTypeKind vkind = LLVMGetTypeKind(vty);
+      if (vkind == LLVMIntegerTypeKind) {
+        unsigned bits = LLVMGetIntTypeWidth(vty);
+        if (bits < 32) {
+          LLVMTypeRef i32 = LLVMInt32TypeInContext(lg->context);
+          if (bits == 1) {
+            val = LLVMBuildZExt(lg->builder, val, i32, "vararg");
+          } else {
+            val = LLVMBuildSExt(lg->builder, val, i32, "vararg");
+          }
+        }
+      } else if (vkind == LLVMFloatTypeKind) {
+        val = LLVMBuildFPExt(
+            lg->builder,
+            val,
+            LLVMDoubleTypeInContext(lg->context),
+            "vararg");
+      }
     }
     args[i] = val;
   }
@@ -462,14 +485,26 @@ int get_struct_member_index(Type *pt, const char *member) {
 }
 
 LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
-  LLVMValueRef parent = generate_lvalue(lg, expr.left);
-  Type *parent_type = expr.left->type;
+
+  Ast *left = expr.left;
+  LLVMValueRef parent = generate_lvalue(lg, left);
+  Type *parent_type = left->type;
   const char *member = expr.member;
+  
+  //if the left side is a pointer
+  if (parent_type->kind == TYPE_POINTER) {
+    parent_type = parent_type->Pointer.base;
+    parent = LLVMBuildLoad2(
+        lg->builder,
+        LLVMPointerType(get_llvm_type(lg, parent_type), 0),
+        parent,
+        "deref"
+    );
+  }
 
   int index = get_struct_member_index(parent_type, member);
   assert(index >= 0);
-
-  LLVMTypeRef llvm_type = get_llvm_type(lg, expr.left->type);
+  LLVMTypeRef llvm_type = get_llvm_type(lg, parent_type);
 
   return LLVMBuildStructGEP2(
                              lg->builder,
@@ -600,6 +635,7 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
 
 
     /* printf("LVALUE TYPE: %s\n", type_kind_name(expr->type->kind)); */
+    /*
     /* if (expr->type != NULL && expr->type->kind == TYPE_STRING) { */
     /*   LLVMValueRef ptr = get_string_data(lg, expr); */
     /*   return ptr; */
@@ -876,23 +912,25 @@ LLVMValueRef cast_string_to_bytearr(LLVMGenerator *lg, LLVMValueRef value, Type 
 LLVMValueRef create_cast(LLVMGenerator *lg, CastExpr cast) {
   LLVMValueRef value = create_stmt(lg, cast.expression);
 
-  // from -> to
-
-
   value = cast_float_to_float(lg, value, cast.expression->type, cast.cast_type);
   value = cast_int_to_int(lg, value, cast.expression->type, cast.cast_type);
   value = cast_float_to_int(lg, value, cast.expression->type, cast.cast_type);
   value = cast_int_to_float(lg, value, cast.expression->type, cast.cast_type);
   value = cast_string_to_bytearr(lg, value, cast.expression->type, cast.cast_type, cast.expression);
 
-
-  /* print_ast(cast.expression, 0); */
-  /* printf("%s\n", type_kind_name(cast.cast_type->kind)); */
-  /* assert(0); */
-
-
   return value;
 }
+
+LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
+
+  LLVMTypeRef type = get_llvm_type(lg, expr.type);
+
+  LLVMValueRef size = LLVMSizeOf(type);
+  // FIXME use u64
+  size = LLVMBuildIntCast2(lg->builder, size, lg->i64, 0, "sizeof");
+  return size;
+}
+
 
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type) {
 
@@ -919,6 +957,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
+  case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);

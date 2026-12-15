@@ -24,6 +24,10 @@ typedef enum TokenKind {
   TOKEN_IF,
   TOKEN_ELSE,
 
+  // functions
+  TOKEN_SIZEOF, 
+  TOKEN_CAST, 
+
   // types (keyowrd)
 
   TOKEN_VOID,
@@ -111,6 +115,9 @@ static const Keyword keywords[] = {
   { "while",   TOKEN_WHILE },
   { "if",      TOKEN_IF },
   { "else",    TOKEN_ELSE },
+
+  { "sizeof",    TOKEN_SIZEOF },
+  { "cast",    TOKEN_CAST },
 
   // Types
   { "void",    TOKEN_VOID },

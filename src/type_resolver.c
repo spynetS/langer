@@ -4,6 +4,7 @@
 #include "type.h"
 #include "utils.h"
 #include <assert.h>
+#include <llvm-c/Core.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../include/stb_ds.h"
@@ -313,12 +314,17 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
     }
   }
 
+  if (left_type->kind == TYPE_POINTER) {
+    left_type = left_type->Pointer.base;
+  }
+
   if (left_type->kind != TYPE_STRUCT ) {
     log_span(node->span,
              "error: cannot access member '%s' on non-struct type\n",
              expr.member);
     return NULL;
   }
+
 
   for (size_t i = 0; i < arrlen(left_type->Struct.members); i++) {
     Member *member = &left_type->Struct.members[i];
@@ -477,6 +483,10 @@ Type *common_integer_type(Type *a, Type *b) {
 }
 
 Type *common_type(Type *a, Type *b) {
+
+  if (a->kind == TYPE_RESOLVING) return b;
+  if (b->kind == TYPE_RESOLVING) return a;
+
   assert(a != NULL);
   assert(b != NULL);
 
@@ -621,6 +631,9 @@ Type *resolve_identifer(TypeResolver *resolver, Ast *node) {
 }
 
 bool can_cast(TypeResolver *resolver, Type* a, Type* b) {
+  if (a->kind == b->kind)
+    return true;
+  
   if (is_numeric(a) && is_numeric(b)) {
     return true;
   } else if (a->kind == TYPE_POINTER &&
@@ -657,6 +670,14 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
   }
   assert(0);
 }
+
+Type *resolve_sizeof(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_SIZEOF);
+  node->value.sizeof_expr.type = resolve_type(resolver, node->value.sizeof_expr.expression);
+  
+  return new_type(TYPE_I64); // FIXME U64
+}
+
 Type *resolve_cast(TypeResolver *resolver, Ast *node) {  
   assert(node->kind == AST_CAST);
   CastExpr expr = node->value.cast_expr;
@@ -729,6 +750,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
     break;
   case AST_INDEX: type = resolve_index(resolver, node); break;
   case AST_CAST: type = resolve_cast(resolver, node); break;
+  case AST_SIZEOF: type = resolve_sizeof(resolver, node); break;
   case AST_COMPOUND_LITERAL: assert(0);
   case AST_IF:
     resolve_type(resolver, node->value.if_stmt.condition);
