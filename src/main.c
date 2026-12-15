@@ -215,16 +215,31 @@ int main(int argc, char** argv) {
       // assert(0);
       //  I think here is searhcingfor the package
       ImportStmt stmt = package->imports[j]->value.import_stmt;
+      // if we should import all in a package
+        Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
+        if (found != NULL) {
+          //printf("%d\n", stmt.import_all);
 
-      Symbol *found = symbol_lookup_path_str(symbol_tables[i], stmt.package);
-      if(found != NULL) {
-        symbol_add_import(symbol_tables[i], found, stmt.identifier);
-      } else {
-        log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
-        assert(0);
-      }
+          if (stmt.import_all) {
+            //print_symbol(found, 0);
+
+            for (int k = 0; k < arrlen(found->scope->symbols); k++) {
+              Symbol *package_symbol = found->scope->symbols[k];
+              symbol_add_import(symbol_tables[i], package_symbol, package_symbol->key);
+            }
+            //assert(0);
+          }
+
+          //assert(0);
+          symbol_add_import(symbol_tables[i], found, stmt.identifier);
+        } else {
+          log_span(package->imports[j]->span, "error: symbol '%s' not found \n", stmt.package);
+          assert(0);
+        }
     }
   }
+  
+
   
   for (int i = 0; i < arrlen(files); i++) {
     Package *package = packages[i];
