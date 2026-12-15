@@ -381,6 +381,7 @@ Type *resolve_func_decl (TypeResolver *resolver, Ast *node) {
   ftype->Function.parameters = NULL;
 
   ftype->Function.is_variadic = decl.is_variadic;
+  ftype->Function.is_extern = decl.is_extern;
 
   ftype->Function.name = malloc(256);
 

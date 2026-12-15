@@ -98,6 +98,85 @@ LLVMTypeRef get_type(LLVMGenerator *lg, const char* name) {
   return shget(lg->types, name);
 }
 
+bool is_int_coercible_type(Type *t) {
+  switch (t->kind) {
+  case TYPE_BOOL:
+  case TYPE_BYTE:
+  case TYPE_I16:
+  case TYPE_I32:
+  case TYPE_I64:
+  case TYPE_POINTER:
+    return true;
+  case TYPE_ARRAY:
+    if (t->Array.runtime_sized) return true;
+    return is_int_coercible_type(t->Array.element);
+  case TYPE_STRUCT:
+    for (size_t i = 0; i < arrlen(t->Struct.members); i++) {
+      if (!is_int_coercible_type(t->Struct.members[i].type)) return false;
+    }
+    return true;
+  default:
+    return false;
+  }
+}
+
+void get_type_layout(Type *t, int *size, int *align) {
+  switch (t->kind) {
+  case TYPE_BOOL:
+  case TYPE_BYTE:
+    *size = 1; *align = 1; return;
+  case TYPE_I16:
+    *size = 2; *align = 2; return;
+  case TYPE_I32:
+  case TYPE_F32:
+    *size = 4; *align = 4; return;
+  case TYPE_I64:
+  case TYPE_F64:
+  case TYPE_POINTER:
+    *size = 8; *align = 8; return;
+  case TYPE_STRING:
+    *size = 16; *align = 8; return;
+  case TYPE_ARRAY:
+    if (t->Array.runtime_sized) {
+      *size = 8; *align = 8;
+    } else {
+      int es, ea;
+      get_type_layout(t->Array.element, &es, &ea);
+      *size = es * t->Array.length;
+      *align = ea;
+    }
+    return;
+  case TYPE_STRUCT: {
+    int offset = 0;
+    int max_align = 1;
+    for (size_t i = 0; i < arrlen(t->Struct.members); i++) {
+      int ms, ma;
+      get_type_layout(t->Struct.members[i].type, &ms, &ma);
+      if (ma > max_align) max_align = ma;
+      offset = (offset + ma - 1) / ma * ma;
+      offset += ms;
+    }
+    offset = (offset + max_align - 1) / max_align * max_align;
+    *size = offset;
+    *align = max_align;
+    return;
+  }
+  default:
+    *size = 8; *align = 8; return;
+  }
+}
+
+// SysV x86_64 passes small all-integer structs as a single integer register.
+// Returns the coerced bit width for such structs, or 0 if no coercion applies.
+int struct_int_abi_bits(Type *t) {
+  if (t->kind != TYPE_STRUCT) return 0;
+  if (!is_int_coercible_type(t)) return 0;
+  int size, align;
+  get_type_layout(t, &size, &align);
+  if (size <= 0 || size > 8) return 0;
+  return size * 8;
+}
+
 LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
   assert(type != NULL);
   switch (type->kind) {
@@ -158,19 +237,18 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
 
   char name[256];
   Type* return_type = NULL;
+  Symbol *sym = NULL;
   // first we retrive the name and return type of the function
   // that is called using the symbol table
   if(expr.left->kind == AST_MEMBER) {
-    Symbol *sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
+    sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
     assert(sym != NULL);
     assert(sym->kind == SYMBOL_FUNCTION);
-    snprintf(name, sizeof(name), "%s", sym->type->Function.name);
-    return_type = sym->type->Function.return_type;
   } else if (expr.left->kind == AST_IDENTIFER) {
     // becuase the name can be without package prefix
     // foo(), instead of main.foo()
     // we need to find the symbol and use that name
-    Symbol *sym =
+    sym =
         symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
     if (sym->kind == SYMBOL_IMPORT) {
       sym = sym->import.symbol;
@@ -179,31 +257,17 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
     assert(sym->kind == SYMBOL_FUNCTION);
     assert(sym->type != NULL);
     assert(sym->type->kind != TYPE_RESOLVING);
-
-    snprintf(name, sizeof(name), "%s", sym->type->Function.name);
-    return_type = sym->type->Function.return_type;
   } else {
     assert(false);
   }
 
+  snprintf(name, sizeof(name), "%s", sym->type->Function.name);
+  return_type = sym->type->Function.return_type;
+
   LLVMValueRef function = LLVMGetNamedFunction(lg->module, name);
 
   if(function == NULL){
-    Symbol *sym = NULL;
-    if(expr.left->kind == AST_MEMBER) {
-      sym = symbol_lookup_path(lg->sroot, expr.left->value.member_expr);
-    } else if(expr.left->kind == AST_IDENTIFER) {
-      sym = symbol_lookup(lg->sroot, expr.left->value.identifer_expr.value);
-    }
-    if (sym->kind == SYMBOL_IMPORT) {
-      sym = sym->import.symbol;
-    }
-
-
     print_ast(expr.left, 0);
-    assert(sym != NULL);
-    assert(sym->kind == SYMBOL_FUNCTION);
-    return_type = sym->type->Function.return_type;
     LLVMTypeRef fn_type = create_function_type(lg, sym->type->Function);
     function = LLVMAddFunction(
                                lg->module,
@@ -214,9 +278,22 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
 
   LLVMTypeRef ftype = LLVMGlobalGetValueType(function);
   size_t pl = arrlen(expr.parameters);
+  size_t formal = arrlen(sym->type->Function.parameters);
   LLVMValueRef args[pl];
   for(size_t i = 0; i < pl; i ++ ) {
-    args[i] = create_stmt(lg, expr.parameters[i]);
+    LLVMValueRef val = create_stmt(lg, expr.parameters[i]);
+    if (sym->type->Function.is_extern && i < formal) {
+      Type *pt = sym->type->Function.parameters[i];
+      int abi_bits = struct_int_abi_bits(pt);
+      if (abi_bits > 0) {
+        LLVMTypeRef struct_ty = get_llvm_type(lg, pt);
+        LLVMTypeRef abi_ty = LLVMIntTypeInContext(lg->context, abi_bits);
+        LLVMValueRef tmp = LLVMBuildAlloca(lg->builder, struct_ty, "abi.tmp");
+        LLVMBuildStore(lg->builder, val, tmp);
+        val = LLVMBuildLoad2(lg->builder, abi_ty, tmp, "abi.load");
+      }
+    }
+    args[i] = val;
   }
   
   char cname[6];
@@ -234,6 +311,18 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
                    pl,
                    cname
                   );
+
+  if (sym->type->Function.is_extern) {
+    int abi_bits = struct_int_abi_bits(return_type);
+    if (abi_bits > 0) {
+      LLVMTypeRef struct_ty = get_llvm_type(lg, return_type);
+      LLVMTypeRef abi_ty = LLVMIntTypeInContext(lg->context, abi_bits);
+      LLVMValueRef tmp = LLVMBuildAlloca(lg->builder, abi_ty, "abi.ret");
+      LLVMBuildStore(lg->builder, result, tmp);
+      result = LLVMBuildLoad2(lg->builder, struct_ty, tmp, "abi.struct");
+    }
+  }
+
   return result;
 }
 
@@ -969,11 +1058,24 @@ LLVMTypeRef create_function_type(LLVMGenerator *lg, struct FunctionType func) {
   size_t pl = arrlen(func.parameters);
   LLVMTypeRef *params = malloc(sizeof(LLVMTypeRef) * pl);
   for (int i = 0; i < pl; i++) {
-    params[i] = get_llvm_type(lg, func.parameters[i]);
+    int abi_bits = func.is_extern ? struct_int_abi_bits(func.parameters[i]) : 0;
+    if (abi_bits > 0) {
+      params[i] = LLVMIntTypeInContext(lg->context, abi_bits);
+    } else {
+      params[i] = get_llvm_type(lg, func.parameters[i]);
+    }
+  }
+
+  LLVMTypeRef ret_type = get_llvm_type(lg, func.return_type);
+  if (func.is_extern) {
+    int abi_bits = struct_int_abi_bits(func.return_type);
+    if (abi_bits > 0) {
+      ret_type = LLVMIntTypeInContext(lg->context, abi_bits);
+    }
   }
 
   // create the type
-  LLVMTypeRef fn_type = LLVMFunctionType(get_llvm_type(lg, func.return_type), params, pl, func.is_variadic);
+  LLVMTypeRef fn_type = LLVMFunctionType(ret_type, params, pl, func.is_variadic);
   free(params);
   
   save_type(lg, func.name, fn_type);

@@ -51,6 +51,7 @@ struct Type {
       Type *return_type;
       Type **parameters; // stb dynamic array
       bool is_variadic;
+      bool is_extern;
     } Function;
 
     struct StructType {
