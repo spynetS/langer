@@ -1,21 +1,19 @@
-* Readme
+# Readme
 
-#+begin_export html
-<a href="https://github.com/spynets/langer/actions/workflows/tests.yml"><img src="https://github.com/spynets/langer/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-#+end_export
+[![Tests](https://github.com/spynets/langer/actions/workflows/tests.yml/badge.svg)](https://github.com/spynets/langer/actions/workflows/tests.yml)
 
 This is a toy language I created to learn how compilers work.
 The code is not that neat because I focused on getting a working
 compiler done instead of good code.
 
-# It generates asm files which then is compiled with nasm and linked
-# with gcc to get c runtime
+<!-- It generates asm files which then is compiled with nasm and linked
+with gcc to get c runtime -->
 
 It generates LLVM IRL wich then clang compiles to a executable.
 
+## Hello World
 
-** Hello World
-#+begin_src go
+```go
 package main;
 // import print function
 import std.fmt.printf;
@@ -24,11 +22,11 @@ func main() : int {
   printf("Hello World!\n");
   return 0;
 }
-#+end_src
+```
 
-** Variables
+## Variables
 
-#+begin_src go
+```go
 package main;
 
 func main() : int {
@@ -41,11 +39,11 @@ func main() : int {
 
   return 0;
 }
-#+end_src
+```
 
-** String
+## String
 
-#+begin_src go
+```go
 package main;
 
 import std.fmt.printf;
@@ -64,10 +62,11 @@ func main() : int {
   
   return 0;
 }
-#+end_src
+```
 
-** Structs
-#+begin_src go
+## Structs
+
+```go
 package main;
 
 import std.fmt.print;
@@ -86,52 +85,52 @@ func main() : int {
 
   return 0;
 }
-#+end_src
+```
 
+## Building compiler
 
-** Building compiler
-
-#+begin_src bash
+```bash
 mkdir build
 meson setup build
 meson compile -C build
-#+end_src
+```
 
-** Running tests
+## Running tests
 
 Build the compiler and run the Meson test suites:
 
-#+begin_src bash
+```bash
 meson setup build
 meson compile -C build
 meson test -C build
-#+end_src
+```
 
 To show which test failed (and its output):
 
-#+begin_src bash
+```bash
 meson test -C build --print-errorlogs
-#+end_src
+```
 
 For full output from every test:
 
-#+begin_src bash
+```bash
 meson test -C build --verbose
-#+end_src
+```
 
 You can also list the test suites or run one directly:
 
-#+begin_src bash
+```bash
 meson test -C build --list
 ./build/tests lexer
 ./build/tests parser
 ./build/tests symbol_table
-#+end_src
+```
 
-Test logs are written to =build/meson-logs/testlog.txt=.
+Test logs are written to `build/meson-logs/testlog.txt`.
 
-** Using compiler
-#+begin_src bash
+## Using compiler
+
+```bash
 ./build/langer ./main.l
 ./main
-#+end_src
+```
