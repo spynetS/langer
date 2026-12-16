@@ -14,10 +14,10 @@ It generates LLVM IRL wich then clang compiles to a executable.
 #+begin_src go
 package main;
 // import print function
-import std.fmt.print;
+import std.fmt.printf;
 
 func main() : int {
-  print("Hello World!");
+  printf("Hello World!\n");
   return 0;
 }
 #+end_src
@@ -44,19 +44,19 @@ func main() : int {
 #+begin_src go
 package main;
 
-import std.fmt.print;
+import std.fmt.printf;
 
 func main() : int {
 
   str : string; // str := "a string"
   str = "a string";
-  print(str);
+  printf("%s\n", str);
 
   // you can do simple operations on them
   str += " a nother one";
-  print(str);
+  printf("%s\n", str);
 
-  print("foo" + " and " + "bar");
+  print("%s\n", foo" + " and " + "bar");
   
   return 0;
 }
@@ -77,9 +77,8 @@ func main() : int {
 
   bob : Person;
   bob.name = "bob";
-  print(bob.name);
-  print_int(bob.age);
-
+  printf("%s\n", bob.name);
+  printf("%d\n", bob.age);
 
   return 0;
 }
