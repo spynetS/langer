@@ -1,5 +1,9 @@
 * Readme
 
+#+begin_export html
+<a href="https://github.com/spynets/langer/actions/workflows/tests.yml"><img src="https://github.com/spynets/langer/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+#+end_export
+
 This is a toy language I created to learn how compilers work.
 The code is not that neat because I focused on getting a working
 compiler done instead of good code.
@@ -92,6 +96,39 @@ mkdir build
 meson setup build
 meson compile -C build
 #+end_src
+
+** Running tests
+
+Build the compiler and run the Meson test suites:
+
+#+begin_src bash
+meson setup build
+meson compile -C build
+meson test -C build
+#+end_src
+
+To show which test failed (and its output):
+
+#+begin_src bash
+meson test -C build --print-errorlogs
+#+end_src
+
+For full output from every test:
+
+#+begin_src bash
+meson test -C build --verbose
+#+end_src
+
+You can also list the test suites or run one directly:
+
+#+begin_src bash
+meson test -C build --list
+./build/tests lexer
+./build/tests parser
+./build/tests symbol_table
+#+end_src
+
+Test logs are written to =build/meson-logs/testlog.txt=.
 
 ** Using compiler
 #+begin_src bash
