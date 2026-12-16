@@ -55,27 +55,19 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
     type->kind = TYPE_POINTER;
     type->Pointer.base = convert_type(resolver, atype->value.pointer_type.to);
     break;
-  case AST_TYPE_BYTE:
-    type->kind = TYPE_BYTE;
-    break;
-  case AST_TYPE_I16:
-    type->kind = TYPE_I16;
-    break;
-  case AST_TYPE_I32:
-    type->kind = TYPE_I32;
-    break;
-  case AST_TYPE_I64:
-    type->kind = TYPE_I64;
-    break;
-  case AST_TYPE_F32:
-    type->kind = TYPE_F32;
-    break;
-  case AST_TYPE_F64:
-    type->kind = TYPE_F64;
-    break;
-  case AST_TYPE_STRING:
-    type->kind = TYPE_STRING;
-    break;
+  case AST_TYPE_BYTE: type->kind = TYPE_BYTE; break;
+  case AST_TYPE_I16: type->kind = TYPE_I16; break;
+  case AST_TYPE_I32: type->kind = TYPE_I32; break;
+  case AST_TYPE_I64: type->kind = TYPE_I64; break;
+
+  case AST_TYPE_U8:  type->kind = TYPE_BYTE; break;
+  case AST_TYPE_U16: type->kind = TYPE_I16; break;
+  case AST_TYPE_U32: type->kind = TYPE_I32; break;
+  case AST_TYPE_U64: type->kind = TYPE_I64; break;
+
+  case AST_TYPE_F32: type->kind = TYPE_F32; break;
+  case AST_TYPE_F64: type->kind = TYPE_F64; break;
+  case AST_TYPE_STRING: type->kind = TYPE_STRING; break;
   case AST_TYPE_NAME:
     if (resolver == NULL) return new_type(TYPE_RESOLVING);
     // the ast node is a type
@@ -765,13 +757,17 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
     }
     break;
     // types
-  case AST_TYPE_VOID: return convert_type(resolver, node);
-  case AST_TYPE_BOOL: return convert_type(resolver, node);
-  case AST_TYPE_BYTE: return convert_type(resolver, node);
-  case AST_TYPE_I16: return convert_type(resolver, node);
-  case AST_TYPE_I32: return convert_type(resolver, node);
-  case AST_TYPE_I64: return convert_type(resolver, node);
-  case AST_TYPE_F32: return convert_type(resolver, node);
+  case AST_TYPE_VOID:
+  case AST_TYPE_BOOL:
+  case AST_TYPE_BYTE: 
+  case AST_TYPE_I16:
+  case AST_TYPE_I32:
+  case AST_TYPE_I64:
+  case AST_TYPE_U8: 
+  case AST_TYPE_U16:
+  case AST_TYPE_U32:
+  case AST_TYPE_U64:
+  case AST_TYPE_F32:
   case AST_TYPE_F64: return convert_type(resolver, node);
   case AST_TYPE_NAME: return convert_type(resolver, node);
   case AST_TYPE_POINTER: return convert_type(resolver, node);

@@ -32,6 +32,7 @@ typedef struct {
   LLVMTypeRef i16;
   LLVMTypeRef i32;
   LLVMTypeRef i64;
+
   LLVMTypeRef f32;
   LLVMTypeRef f64;
 

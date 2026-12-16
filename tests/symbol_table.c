@@ -68,6 +68,88 @@ MU_TEST(test_sym_var) {
   mu_check(pkg->symbols[2]->type->kind == TYPE_F64);
 }
 
+MU_TEST(test_sym_unsigned_var) {
+  SymbolTable root = {0};
+
+  symbol_table_package(&root, get_package_str(
+    "package main;\n"
+    "a: u8;\n"
+    "b: u16;\n"
+    "c: u32;\n"
+    "d: u64;\n"
+                                             ),"package main");
+
+  TypeResolver resolver = {0};
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+
+  /* Unsigned types currently share the signed storage kinds of the same
+     width. */
+  mu_check(pkg->symbols[0]->kind == SYMBOL_VARIABLE);
+  mu_check(pkg->symbols[0]->type != NULL);
+  mu_check(pkg->symbols[0]->type->kind == TYPE_BYTE);
+
+  mu_check(pkg->symbols[1]->kind == SYMBOL_VARIABLE);
+  mu_check(pkg->symbols[1]->type != NULL);
+  mu_check(pkg->symbols[1]->type->kind == TYPE_I16);
+
+  mu_check(pkg->symbols[2]->kind == SYMBOL_VARIABLE);
+  mu_check(pkg->symbols[2]->type != NULL);
+  mu_check(pkg->symbols[2]->type->kind == TYPE_I32);
+
+  mu_check(pkg->symbols[3]->kind == SYMBOL_VARIABLE);
+  mu_check(pkg->symbols[3]->type != NULL);
+  mu_check(pkg->symbols[3]->type->kind == TYPE_I64);
+}
+
+/* PENDING: convert_type() currently maps u8/u16/u32/u64 onto the signed
+   TypeKinds of the same width, so unsignedness is lost before codegen and
+   casts. Enable once TypeKind has distinct unsigned kinds. */
+MU_TEST(test_sym_unsigned_distinct_types) {
+  SymbolTable root = {0};
+
+  symbol_table_package(&root, get_package_str(
+    "package main;\n"
+    "a: u8;\n"
+    "b: u16;\n"
+    "c: u32;\n"
+    "d: u64;\n"
+                                             ),"package main");
+
+  TypeResolver resolver = {0};
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+
+  mu_check(pkg->symbols[0]->type->kind != TYPE_BYTE);
+  mu_check(pkg->symbols[1]->type->kind != TYPE_I16);
+  mu_check(pkg->symbols[2]->type->kind != TYPE_I32);
+  mu_check(pkg->symbols[3]->type->kind != TYPE_I64);
+}
+
+/* PENDING: resolve_var_decl() replaces the declared type with common_type()
+   of the declared type and the initializer. Since integer literals are
+   always TYPE_I32, `a: u8 = 1` currently resolves `a` to TYPE_I32 instead
+   of preserving the declared u8 type. */
+MU_TEST(test_sym_unsigned_initializer_keeps_declared_type) {
+  SymbolTable root = {0};
+
+  symbol_table_package(&root, get_package_str(
+    "package main;\n"
+    "a: u8 = 1;\n"
+                                             ),"package main");
+
+  TypeResolver resolver = {0};
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+  mu_check(pkg->symbols[0]->type->kind == TYPE_BYTE);
+}
+
 MU_TEST(test_sym_var_inferred_types) {
   SymbolTable root = {0};
 
@@ -487,6 +569,11 @@ MU_TEST(test_sym_example_file) {
 MU_TEST_SUITE(test_suite_symbol_table) {
   /* Variables */
   MU_RUN_TEST(test_sym_var);
+  MU_RUN_TEST(test_sym_unsigned_var);
+  /* Pending until unsigned types are not collapsed to signed kinds and
+     declarations preserve their declared type across initialization. */
+  (void)test_sym_unsigned_distinct_types;
+  (void)test_sym_unsigned_initializer_keeps_declared_type;
   MU_RUN_TEST(test_sym_var_inferred_types);
 
   /* Structs */

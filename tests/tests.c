@@ -2,13 +2,15 @@
 #include "./lexer.c"
 #include "./parser.c"
 #include "./symbol_table.c"
+#include "./llvm.c"
 
 #include <string.h>
 
 /*
   Usage:
     tests              run every suite
-    tests <name>...    run only the named suites (lexer, parser, symbol_table)
+    tests <name>...    run only the named suites (lexer, parser, symbol_table,
+                       llvm)
 
   meson registers one test() per suite so a failure points at the module that
   broke instead of at one monolithic "unit tests" entry.
@@ -23,6 +25,7 @@ static const Suite suites[] = {
   { "lexer",        test_suite_lexer },
   { "parser",       test_suite_parser },
   { "symbol_table", test_suite_symbol_table },
+  { "llvm",         test_suite_llvm },
 };
 
 static const size_t suite_count = sizeof(suites) / sizeof(suites[0]);

@@ -92,3 +92,5 @@ test('lexer', tests_exe, args: ['lexer'], workdir: meson.project_source_root())
 test('parser', tests_exe, args: ['parser'], workdir: meson.project_source_root())
 test('symbol_table', tests_exe, args: ['symbol_table'],
   workdir: meson.project_source_root())
+test('llvm', tests_exe, args: ['llvm'],
+  workdir: meson.project_source_root())
