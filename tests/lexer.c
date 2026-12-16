@@ -195,6 +195,31 @@ MU_TEST(test_types) {
 }
 
 
+MU_TEST(test_unsigned_types) {
+
+  Lexer lexer = {0};
+  lexer.bytes = "u8 u16 u32 u64";
+  lexer.bytes_length = strlen(lexer.bytes);
+
+  Token *tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_U8);
+  mu_check(tokens[1].kind == TOKEN_U16);
+  mu_check(tokens[2].kind == TOKEN_U32);
+  mu_check(tokens[3].kind == TOKEN_U64);
+
+  /* unsigned type names are only keywords when they are the whole word */
+  lexer = (Lexer){0};
+  lexer.bytes = "u8x u16_t";
+  lexer.bytes_length = strlen(lexer.bytes);
+  tokens = NULL;
+  lexer_tokenize(&lexer, &tokens);
+  mu_check(tokens[0].kind == TOKEN_IDENTIFER);
+  mu_check(tokens[1].kind == TOKEN_IDENTIFER);
+  mu_check(tokens[2].kind == TOKEN_EOF);
+}
+
+
 MU_TEST(test_person_program) {
 
   Lexer lexer = {0};
@@ -504,6 +529,7 @@ MU_TEST_SUITE(test_suite_lexer) {
   MU_RUN_TEST(test_compound_assign_operators);
   MU_RUN_TEST(test_comments);
   MU_RUN_TEST(test_types);
+  MU_RUN_TEST(test_unsigned_types);
   MU_RUN_TEST(test_person_program);
 
   MU_RUN_TEST(test_visibility);

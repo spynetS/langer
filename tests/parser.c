@@ -206,6 +206,32 @@ MU_TEST(test_parse_types) {
   mu_check(e->kind == AST_TYPE_NAME);
 }
 
+MU_TEST(test_parse_unsigned_types) {
+  struct { const char *src; AstKind kind; } cases[] = {
+    { "u8",  AST_TYPE_U8  },
+    { "u16", AST_TYPE_U16 },
+    { "u32", AST_TYPE_U32 },
+    { "u64", AST_TYPE_U64 },
+  };
+
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    Parser p = {0};
+    p.tokens = get_tokens(cases[i].src);
+
+    Ast *e = parse_type(&p);
+    mu_check(e->kind == cases[i].kind);
+  }
+
+  /* unsigned types work anywhere a type is expected */
+  Parser p = {0};
+  p.tokens = get_tokens("alfred : u16 = 67");
+  Ast *e = parse_stmt(&p);
+  mu_check(e->kind == AST_VAR_DECL);
+  mu_check(e->value.variable_decl.type->kind == AST_TYPE_U16);
+  mu_check(e->value.variable_decl.initlizer->kind == AST_INTEGER_LITERAL);
+  mu_check(e->value.variable_decl.initlizer->value.int_expr.value == 67);
+}
+
 MU_TEST(test_plus) {
   Parser p = {0};
   p.tokens = get_tokens("1+1");
@@ -939,6 +965,7 @@ MU_TEST_SUITE(test_suite_parser) {
   MU_RUN_TEST(test_assignidentifer);
   MU_RUN_TEST(test_assignstring);
   MU_RUN_TEST(test_parse_types);
+  MU_RUN_TEST(test_parse_unsigned_types);
 
   MU_RUN_TEST(test_plus);
   MU_RUN_TEST(test_minus);
