@@ -36,6 +36,13 @@ typedef enum TokenKind {
   TOKEN_I16,
   TOKEN_I32,
   TOKEN_I64,
+
+  // unsigned
+  TOKEN_U8,
+  TOKEN_U16,
+  TOKEN_U32,
+  TOKEN_U64,
+  
   TOKEN_F32,
   TOKEN_F64,
   TOKEN_STRING,
@@ -127,9 +134,16 @@ static const Keyword keywords[] = {
   { "int",     TOKEN_I32 },
   { "float",   TOKEN_F32 },
   { "double",  TOKEN_F64 },
+
   { "i16",     TOKEN_I16 },
   { "i32",     TOKEN_I32 },
   { "i64",     TOKEN_I64 },
+
+  { "u8",      TOKEN_U8  },
+  { "u16",     TOKEN_U16 },
+  { "u32",     TOKEN_U32 },
+  { "u64",     TOKEN_U64 },
+
   { "f32",     TOKEN_F32 },
   { "f64",     TOKEN_F64 },
   { "string",  TOKEN_STRING },

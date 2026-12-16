@@ -280,18 +280,16 @@ Ast *parse_type(Parser *p) {
   
   print_token(next);
   switch (next.kind) {
-  case TOKEN_BYTE:
-    ast->kind = AST_TYPE_BYTE;
-    break;
-  case TOKEN_I16:
-    ast->kind = AST_TYPE_I16;
-    break;
-  case TOKEN_I32:
-    ast->kind = AST_TYPE_I32;
-    break;
-  case TOKEN_I64:
-    ast->kind = AST_TYPE_I64;
-    break;
+  case TOKEN_BYTE: ast->kind = AST_TYPE_BYTE; break;
+  case TOKEN_I16: ast->kind = AST_TYPE_I16; break;
+  case TOKEN_I32: ast->kind = AST_TYPE_I32; break;
+  case TOKEN_I64: ast->kind = AST_TYPE_I64; break;
+
+  case TOKEN_U8:  ast->kind = AST_TYPE_U8;  break;
+  case TOKEN_U16: ast->kind = AST_TYPE_U16; break;
+  case TOKEN_U32: ast->kind = AST_TYPE_U32; break;
+  case TOKEN_U64: ast->kind = AST_TYPE_U64; break;
+
   case TOKEN_F32:
     ast->kind = AST_TYPE_F32;
     break;

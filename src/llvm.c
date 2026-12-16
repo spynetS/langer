@@ -180,24 +180,16 @@ int struct_int_abi_bits(Type *t) {
 LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
   assert(type != NULL);
   switch (type->kind) {
-  case TYPE_VOID:
-    return LLVMVoidTypeInContext(lg->context);    
-  case TYPE_BOOL:
-    return lg->bool_t;
-  case TYPE_BYTE:
-    return lg->byte;
-  case TYPE_I16:
-    return lg->i16;
-  case TYPE_I32:
-    return lg->i32;
-  case TYPE_I64:
-    return lg->i64;
-  case TYPE_F32:
-    return lg->f32;
-  case TYPE_F64:
-    return lg->f64;
-  case TYPE_STRING:
-    return lg->string;
+  case TYPE_VOID: return LLVMVoidTypeInContext(lg->context);    
+  case TYPE_BOOL: return lg->bool_t;
+  case TYPE_BYTE: return lg->byte;
+  case TYPE_I16: return lg->i16;
+  case TYPE_I32: return lg->i32;
+  case TYPE_I64: return lg->i64;
+
+  case TYPE_F32: return lg->f32;
+  case TYPE_F64: return lg->f64;
+  case TYPE_STRING: return lg->string;
   case TYPE_STRUCT:
     debug_log("FINDING STRUCT '%s'\n", type->Struct.name);
     LLVMTypeRef gtype = get_type(lg, type->Struct.name);
@@ -423,9 +415,12 @@ LLVMValueRef create_binary(LLVMGenerator *lg, BinaryExpr expr) {
   case TYPE_F64:
     rf = true;
     break;
-  default: rf = false;
+  default:
+    
+    rf = false;
   }
   bool floating = rf || lf;
+  bool is_u = false;
   debug_log("operator %s and we are floating? %s for (%s, %s)\n",
             token_kind_to_string(expr.operator), floating ? "yes" : "no",
             type_kind_name(expr.left->type->kind),
@@ -439,16 +434,40 @@ LLVMValueRef create_binary(LLVMGenerator *lg, BinaryExpr expr) {
   case TOKEN_STAR:
     return !floating ? LLVMBuildMul(b, left, right, "tmp") : LLVMBuildFMul(b, left, right, "tmpf");
   case TOKEN_SLASH:
-    return !floating ? LLVMBuildSDiv(b, left, right, "tmp") : LLVMBuildFDiv(b, left, right, "tmpf");
-
+    if (floating)
+      return LLVMBuildFDiv(b, left, right, " tmpf");
+    else if (is_u)
+      return LLVMBuildUDiv(b, left, right, "tmp");
+    else
+      return LLVMBuildSDiv(b, left, right, "tmp");
   case TOKEN_LESS:
-    return (!floating) ? LLVMBuildICmp(b, LLVMIntSLT, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOLT, left, right, "cond");
+    if (floating)
+      return LLVMBuildFCmp(b, LLVMRealOLT, left, right, "cond");
+    else if (is_u)
+      return LLVMBuildICmp(b, LLVMIntULT, left, right, "cond");
+    else
+      return LLVMBuildICmp(b, LLVMIntSLT, left, right, "cond");
   case TOKEN_GREATER:
-    return (!floating) ? LLVMBuildICmp(b, LLVMIntSGT, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOGT, left, right, "cond");
+    if (floating)
+      return LLVMBuildFCmp(b, LLVMRealOGT, left, right, "cond");
+    else if (is_u)
+      return LLVMBuildICmp(b, LLVMIntUGT, left, right, "cond");
+    else
+      return LLVMBuildICmp(b, LLVMIntSGT, left, right, "cond");
   case TOKEN_LE:
-    return (!floating) ? LLVMBuildICmp(b, LLVMIntSLE, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOLE, left, right, "cond");
+    if (floating)
+      return LLVMBuildFCmp(b, LLVMRealOLE, left, right, "cond");
+    else if (is_u)
+      return LLVMBuildICmp(b, LLVMIntULE, left, right, "cond");
+    else
+      return LLVMBuildICmp(b, LLVMIntSLE, left, right, "cond");
   case TOKEN_GE:
-    return (!floating) ? LLVMBuildICmp(b, LLVMIntSGE, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOGE, left, right, "cond");
+    if (floating)
+      return LLVMBuildFCmp(b, LLVMRealOGE, left, right, "cond");
+    else if (is_u)
+      return LLVMBuildICmp(b, LLVMIntUGE, left, right, "cond");
+    else
+      return LLVMBuildICmp(b, LLVMIntSGE, left, right, "cond");
   case TOKEN_EQUAL:
     return (!floating) ? LLVMBuildICmp(b, LLVMIntEQ, left, right, "cond") : LLVMBuildFCmp(b, LLVMRealOEQ, left, right, "cond");
   case TOKEN_NOTEQUAL:
@@ -1317,6 +1336,7 @@ char *gen_package(Package *package, SymbolTable *root) {
   lg.i16 = LLVMInt16TypeInContext(context);
   lg.i32 = LLVMInt32TypeInContext(context);
   lg.i64 = LLVMInt64TypeInContext(context);
+
   lg.f32 = LLVMFloatTypeInContext(context);
   lg.f64 = LLVMDoubleTypeInContext(context);
   lg.string = get_string_type(&lg);
