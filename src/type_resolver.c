@@ -398,7 +398,7 @@ Type *resolve_func_decl (TypeResolver *resolver, Ast *node) {
     free(ftype->Function.name);
     ftype->Function.name = strdup(name);
   } else {
-    snprintf(ftype->Function.name, 516, "%s", decl.name);
+    snprintf(ftype->Function.name, 256, "%s", decl.name);
   }
   debug_log("start parameters\n");
   

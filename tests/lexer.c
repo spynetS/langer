@@ -275,7 +275,7 @@ MU_TEST(test_person_program) {
   mu_check(tokens[i++].kind == TOKEN_PRIVATE);
   mu_check(tokens[i++].kind == TOKEN_IDENTIFER);
   mu_check(tokens[i++].kind == TOKEN_COLON);
-  mu_check(tokens[i++].kind == TOKEN_IDENTIFER);  // string
+  mu_check(tokens[i++].kind == TOKEN_STRING);  // string
   mu_check(tokens[i++].kind == TOKEN_SEMICOLON);
 
   /* } */
@@ -300,7 +300,7 @@ MU_TEST(test_person_program) {
   mu_check(tokens[i++].kind == TOKEN_ASSIGN);
   mu_check(tokens[i++].kind == TOKEN_IDENTIFER);  // malloc
   mu_check(tokens[i++].kind == TOKEN_LPAR);
-  mu_check(tokens[i++].kind == TOKEN_IDENTIFER);  // sizeof
+  mu_check(tokens[i++].kind == TOKEN_SIZEOF);  // sizeof
   mu_check(tokens[i++].kind == TOKEN_LPAR);
   mu_check(tokens[i++].kind == TOKEN_IDENTIFER);  // Person
   mu_check(tokens[i++].kind == TOKEN_RPAR);
