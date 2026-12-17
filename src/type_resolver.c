@@ -306,6 +306,11 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
     }
   }
 
+  if (left_type->kind == TYPE_ARRAY && strcmp(expr.member, "len") == 0) {
+    return new_type(TYPE_I64);      
+  }
+
+
   if (left_type->kind == TYPE_POINTER) {
     left_type = left_type->Pointer.base;
   }

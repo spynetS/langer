@@ -1,6 +1,6 @@
 # passing arrays as arguments
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 200
 - TAGS: feature
 

@@ -28,6 +28,8 @@ func main() : int {
 
 causes
 
+This is because the parser is stuipd. Itparses the ptr variable declation as a binary because of the next line where it is a star. So it is a binary between data.value * ptr = 99.
+
 ```
 langer: ../src/type_resolver.c:450: common_type: Assertion `b != NULL' failed.
 ```

@@ -997,6 +997,14 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     }
   case AST_INDEX:
   case AST_MEMBER:
+    if (stmt->value.member_expr.left->type->kind == TYPE_ARRAY &&
+        !stmt->value.member_expr.left->type->Array.runtime_sized &&
+        strcmp(stmt->value.member_expr.member, "len") == 0) {
+      return LLVMConstInt(lg->i64,
+                          stmt->value.member_expr.left->type->Array.length,
+                          0);
+    }
+
     return LLVMBuildLoad2(lg->builder,
                           get_llvm_type(lg, stmt->type),
                           generate_lvalue(lg, stmt),
@@ -1004,14 +1012,6 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
                          );
   case AST_IDENTIFER: {
     print_ast(stmt, 0 );
-    //assert(stmt->type != NULL);
-    /* if (stmt->type != NULL && stmt->type->kind == TYPE_STRING) { */
-    /*   return LLVMBuildLoad2(lg->builder, */
-    /*                         lg->byte, // we use get_type becuase */
-    /*                         get_string_data(lg, stmt), */
-    /*                         "load"); */
-    /* } */
-    
     char *name = stmt->value.identifer_expr.value; 
     return LLVMBuildLoad2(lg->builder,
                           get_type(lg, name), // we use get_type becuase 
