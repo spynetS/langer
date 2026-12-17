@@ -1,6 +1,6 @@
 # cast parameter values
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS:
 
