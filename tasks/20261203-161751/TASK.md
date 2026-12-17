@@ -1,6 +1,6 @@
 # check for return 0
 
-- STATUS: OPEN
+- STATUS: CLOSED
 - PRIORITY: 100
 - TAGS: bug
 
