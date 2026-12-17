@@ -337,10 +337,12 @@ void resolve_block(TypeResolver *resolver, Ast *node, Type *return_type) {
 
   if (!resolver->resolve_expr)
     return;
+  bool found_ret = false;
   BlockStmt block = node->value.block_stmt;
   for (int i = 0; i < arrlen(block.stmts); i++) {
     Type *type = resolve_type(resolver, block.stmts[i]);
     if (block.stmts[i]->kind == AST_RETURN && return_type != NULL) {
+      found_ret = true;
       if (return_type->kind != type->kind) {
         log_span(block.stmts[i]->value.return_stmt.value->span,
                  "error: wrong return type, expected '%s' got '%s'\n",
@@ -350,6 +352,14 @@ void resolve_block(TypeResolver *resolver, Ast *node, Type *return_type) {
       }
     }
   }
+  bool has_return = return_type != NULL && return_type->kind != TYPE_VOID;
+  if (has_return && !found_ret) {
+    log_span(node->span,
+             "error: no return statment found");
+
+    assert(0);
+    }
+
 }
 
 void get_package_name(SymbolTable *scope, char *dst) {
