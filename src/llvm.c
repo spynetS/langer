@@ -29,6 +29,8 @@ LLVMValueRef gen_block(LLVMGenerator *lg, BlockStmt block);
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type);
 
 
+LLVMTypeRef get_slice_or_create(LLVMGenerator *lg, Type* type);
+
 void remove_around_qoutes(char **str) {
   if((*str)[0] == '"' || (*str)[0] == '\'') (*str)++;
   if((*str)[strlen((*str))-1] == '"' || (*str)[strlen((*str))-1] == '\'') (*str)[strlen((*str))-1] = '\0';
@@ -205,6 +207,9 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
   case TYPE_FUNCTION:
     panic("TODO LLVM FUNCTION TYPE");
     break;
+  case TYPE_SLICE:
+    //LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
+    return get_slice_or_create(lg, type);
   case TYPE_ARRAY:
     LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
     // if we are runtime sized we are infact a ptr bro
@@ -1312,6 +1317,55 @@ LLVMTypeRef get_string_type(LLVMGenerator *lg) {
   return create_struct_decl_type(lg, struc);
 }
 
+LLVMTypeRef get_slice_type(LLVMGenerator *lg, Type *type) {
+  
+  struct StructType struc = {0};
+  struc.name = "__slice_struct__";
+  struc.members = NULL;
+  
+  Member data = {0};
+  data.name = strdup("data");
+  /* data.type = malloc(sizeof(Type)); */
+  /* LLVMTypeRef element_type = get_llvm_type(lg, type->Slice.element); */
+
+  data.type = type->Slice.element;
+  
+  Member len = {0};
+  len.name = strdup("len");
+  len.type = malloc(sizeof(Type));
+  len.type->kind = TYPE_I64;
+
+  arrput(struc.members, data);
+  arrput(struc.members, len);
+  
+  return create_struct_decl_type(lg, struc);
+}
+
+LLVMTypeRef get_slice_or_create(LLVMGenerator *lg, Type *type) {
+  char key[256];
+
+  TypeKind otype = TYPE_VOID;
+
+  switch (type->kind) {
+  case TYPE_POINTER: otype = type->Pointer.base->kind; break;
+  case TYPE_ARRAY: otype = type->Array.element->kind; break;
+  case TYPE_SLICE: otype = type->Slice.element->kind; break;
+  }
+  snprintf(key, 256, "%s_%s", type_kind_name(type->kind),
+           type_kind_name(otype));
+
+  LLVMTypeRef slice_type = get_type(lg, key);
+
+  if (slice_type == 0) {
+    slice_type = get_slice_type(lg, type);
+    //assert(0);
+    save_type(lg, key, slice_type);
+  }
+
+  return slice_type;
+}
+
+
 char *gen_package(Package *package, SymbolTable *root) {
   LLVMContextRef context = LLVMContextCreate();
 
@@ -1340,7 +1394,9 @@ char *gen_package(Package *package, SymbolTable *root) {
   lg.f32 = LLVMFloatTypeInContext(context);
   lg.f64 = LLVMDoubleTypeInContext(context);
   lg.string = get_string_type(&lg);
-
+  
+  lg.slices = NULL;
+  
   lg.types = NULL;
   lg.values = NULL;
 

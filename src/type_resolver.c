@@ -90,12 +90,20 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
     assert(sym->type != NULL);
     return sym->type;
     break;
+  case AST_TYPE_SLICE:
+    if (resolver == NULL)
+      return new_type(TYPE_RESOLVING);
+    type->kind = TYPE_SLICE;
+    type->Slice.element =
+        resolve_type(resolver, atype->value.slice_type.element_type);
+    break;
   case AST_TYPE_ARRAY:
     if (resolver == NULL)
       return new_type(TYPE_RESOLVING);
 
     // we want to resolve the sizes type aswell
     // this is beacuse we will use the ast node later
+    // huhh?
     resolve_type(resolver, atype->value.array_type.size);
     type->kind = TYPE_ARRAY;
     type->Array.element = resolve_type(resolver, atype->value.array_type.element_type);
@@ -783,10 +791,11 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_TYPE_U32:
   case AST_TYPE_U64:
   case AST_TYPE_F32:
-  case AST_TYPE_F64: return convert_type(resolver, node);
-  case AST_TYPE_NAME: return convert_type(resolver, node);
-  case AST_TYPE_POINTER: return convert_type(resolver, node);
-  case AST_TYPE_ARRAY: return convert_type(resolver, node);
+  case AST_TYPE_F64:
+  case AST_TYPE_NAME:
+  case AST_TYPE_POINTER:
+  case AST_TYPE_ARRAY:
+  case AST_TYPE_SLICE:
   case AST_TYPE_STRING: return convert_type(resolver, node);
 
   case AST_BLOCK: resolve_block(resolver, node, NULL); return new_type(TYPE_RESOLVING);

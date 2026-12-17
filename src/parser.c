@@ -322,9 +322,13 @@ Ast *parse_type(Parser *p) {
     break;
   case TOKEN_LBRACK:
     parser_next(p);
+    // it is a slice
     if (parser_peek(p).kind == TOKEN_RBRACK) {
-      // we are unsized arrays
-      assert(0);
+      ast->kind = AST_TYPE_SLICE;
+      parser_advance(p);
+      Ast *type = parse_type(p);
+      ast->value.slice_type.element_type = type;
+      break;
     }
 
     Ast *size = parse_additive(p);

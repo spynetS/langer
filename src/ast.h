@@ -75,6 +75,7 @@ typedef enum {
   AST_TYPE_NAME,
   AST_TYPE_POINTER,
   AST_TYPE_ARRAY,
+  AST_TYPE_SLICE,
 
 } AstKind;
 
@@ -231,6 +232,10 @@ typedef struct {
   Ast **imports;// stb array
 } Package;
 
+typedef struct  {
+  Ast *element_type;
+} SliceType;
+
 
 typedef struct  {
   Ast *element_type;
@@ -274,6 +279,7 @@ typedef struct Ast {
     PointerType pointer_type;
     NamedType named_type;
     ArrayType array_type;
+    SliceType slice_type;
 
   } value;
 

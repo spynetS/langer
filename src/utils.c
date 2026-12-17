@@ -150,6 +150,7 @@ const char *ast_kind_to_string(AstKind kind) {
   case AST_TYPE_STRING:      return "TYPE_STRING";
   case AST_TYPE_NAME:        return "TYPE_NAME";
   case AST_TYPE_POINTER:     return "TYPE_POINTER";
+  case AST_TYPE_SLICE:       return "TYPE_SLICE";
   case AST_TYPE_ARRAY:       return "TYPE_ARRAY";
 
   default:
@@ -170,6 +171,7 @@ const char *type_kind_name(TypeKind kind)
   case TYPE_F64:   return "f64";
 
   case TYPE_POINTER:  return "pointer";
+  case TYPE_SLICE:    return "slice";
   case TYPE_ARRAY:    return "array";
   case TYPE_FUNCTION: return "function";
   case TYPE_STRUCT:   return "struct";

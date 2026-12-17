@@ -15,6 +15,7 @@ typedef enum {
 
   TYPE_POINTER,
   TYPE_ARRAY,
+  TYPE_SLICE,
   TYPE_FUNCTION,
 
   TYPE_STRUCT,
@@ -39,6 +40,11 @@ struct Type {
     struct {
       Type *base;
     } Pointer;
+
+    struct {
+      Type *element;
+
+    } Slice;
 
     struct {
       Type *element;
