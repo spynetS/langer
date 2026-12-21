@@ -25,6 +25,7 @@ typedef enum TokenKind {
   TOKEN_ELSE,
 
   // functions
+  TOKEN_APPEND, 
   TOKEN_SIZEOF, 
   TOKEN_CAST, 
 
@@ -123,6 +124,7 @@ static const Keyword keywords[] = {
   { "if",      TOKEN_IF },
   { "else",    TOKEN_ELSE },
 
+  { "append",    TOKEN_APPEND },
   { "sizeof",    TOKEN_SIZEOF },
   { "cast",    TOKEN_CAST },
 

@@ -50,11 +50,14 @@ typedef enum {
   AST_DECL,
   AST_CALL,
   AST_MEMBER,
-  AST_INDEX,
+  AST_INDEX,  
+  AST_COMPOUND_LITERAL,
+
   AST_CAST,
   AST_SIZEOF,
-  AST_COMPOUND_LITERAL,
-  
+  AST_APPEND,
+
+
   // Types
   AST_TYPE_VOID,
   AST_TYPE_BOOL,
@@ -117,8 +120,6 @@ typedef struct {
   Ast *expression;
   Type *type;
 } SizeOfExpr;
-
-
 
 typedef struct {
   String value;
@@ -236,11 +237,17 @@ typedef struct  {
   Ast *element_type;
 } SliceType;
 
-
 typedef struct  {
   Ast *element_type;
   Ast *size;
 } ArrayType;
+
+
+typedef struct  {
+  Ast *identifer;
+  Ast *value;
+} AppendExpr;
+
 
 typedef struct Ast {
   AstKind kind;
@@ -262,8 +269,10 @@ typedef struct Ast {
     MemberAccessExpr member_expr;
     UnaryExpr unary_expr;
     IndexExpr index_expr;
+
     CastExpr cast_expr;
     SizeOfExpr sizeof_expr;
+    AppendExpr append_expr;
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;
@@ -280,6 +289,7 @@ typedef struct Ast {
     NamedType named_type;
     ArrayType array_type;
     SliceType slice_type;
+    
 
   } value;
 

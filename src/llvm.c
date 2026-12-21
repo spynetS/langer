@@ -986,6 +986,54 @@ LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
   return size;
 }
 
+LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {
+
+  LLVMTypeRef value_type = get_llvm_type(lg, expr.value->type);
+
+  LLVMValueRef value =
+    LLVMBuildAlloca(lg->builder, value_type, "value_to_append");
+  LLVMBuildStore(lg->builder, create_stmt(lg, expr.value), value);
+  
+
+  LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
+
+    LLVMValueRef args[] = {
+        arr,
+        value
+    };
+
+    LLVMTypeRef param_types[] = {
+        LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+        LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0)
+    };
+
+    LLVMTypeRef append_type = LLVMFunctionType(
+        LLVMVoidTypeInContext(lg->context),
+        param_types,
+        2,
+        0
+    );
+
+    LLVMValueRef append_func =
+        LLVMGetNamedFunction(lg->module, "append");
+
+    if (!append_func) {
+      append_func =
+        LLVMAddFunction(lg->module, "append", append_type);
+    }
+
+    LLVMBuildCall2(
+        lg->builder,
+        append_type,
+        append_func,
+        args,
+        2,
+        ""
+    );
+
+    return NULL;
+}
+
 
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type) {
 
@@ -1013,6 +1061,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
   case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr);
+  case AST_APPEND           : return create_append(lg, stmt->value.append_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);

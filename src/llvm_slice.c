@@ -22,9 +22,7 @@ LLVMValueRef get_memory(LLVMGenerator *lg, int mem_size, Type *cast) {
 
   LLVMTypeRef malloc_type =
     LLVMFunctionType(ptr_type,
-                     (LLVMTypeRef[]){ LLVMInt64TypeInContext(lg->context) },
-                     1,
-                     0);
+                     (LLVMTypeRef[]){ LLVMInt64TypeInContext(lg->context) }, 1, 0);
 
   LLVMValueRef malloc_fn =
     LLVMGetNamedFunction(lg->module,

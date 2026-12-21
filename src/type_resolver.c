@@ -700,8 +700,22 @@ Type *resolve_sizeof(TypeResolver *resolver, Ast *node) {
   assert(node->kind == AST_SIZEOF);
   node->value.sizeof_expr.type = resolve_type(resolver, node->value.sizeof_expr.expression);
   
-  return new_type(TYPE_I64); // FIXME U64
+  return new_type(TYPE_I64); // FIXME U64?
 }
+
+Type *resolve_append(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_APPEND);
+  Type *type = resolve_type(resolver, node->value.append_expr.identifer);
+  if (type->kind != TYPE_POINTER) {
+    log_span(node->value.append_expr.identifer->span, "error: append arguments need to be a adress. Try '&arr'\n");
+    assert(0);
+  }
+  resolve_type(resolver, node->value.append_expr.value);
+
+  // TODO maybe we should return the value?
+  return new_type(TYPE_VOID); 
+}
+
 
 Type *resolve_cast(TypeResolver *resolver, Ast *node) {  
   assert(node->kind == AST_CAST);
@@ -776,6 +790,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_INDEX: type = resolve_index(resolver, node); break;
   case AST_CAST: type = resolve_cast(resolver, node); break;
   case AST_SIZEOF: type = resolve_sizeof(resolver, node); break;
+  case AST_APPEND: type = resolve_append(resolver, node); break;
   case AST_COMPOUND_LITERAL: assert(0);
   case AST_IF:
     resolve_type(resolver, node->value.if_stmt.condition);
