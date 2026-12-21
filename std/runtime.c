@@ -7,7 +7,20 @@ This is helper functions for the runtime
 
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
 
+#include <stdio.h>
+
+void append(Slice *slice, int32_t value) {
+    if (slice->len < slice->cap) {
+        slice->data[slice->len] = value;
+        slice->len++;
+    } else {
+      // TODO add reallocation here
+      fprintf(stderr, "panic: can't append to slice because len is over cap\n");
+      exit(1);
+    }
+}
 
 int32_t __str_eq(const char *a, int64_t alen, const char *b, int64_t blen) {
   return alen == blen && memcmp(a, b, alen) == 0;

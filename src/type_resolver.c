@@ -93,6 +93,7 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
   case AST_TYPE_SLICE:
     if (resolver == NULL)
       return new_type(TYPE_RESOLVING);
+    //resolve_type(resolver, atype->value.slice_type);
     type->kind = TYPE_SLICE;
     type->Slice.element =
         resolve_type(resolver, atype->value.slice_type.element_type);
@@ -314,8 +315,14 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
     }
   }
 
-  if (left_type->kind == TYPE_ARRAY && strcmp(expr.member, "len") == 0) {
-    return new_type(TYPE_I64);      
+  if ((left_type->kind == TYPE_ARRAY || left_type->kind == TYPE_SLICE)) {
+    if (strcmp(expr.member, "len") == 0) {
+      return new_type(TYPE_I64);
+    }
+    log_span(node->span,
+             "error: cannot access member '%s' on array or slice (only .len) type\n",
+             expr.member);
+    assert(0);
   }
 
 
@@ -675,6 +682,9 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
   case TYPE_ARRAY:
     assert(lt->Array.element != NULL);
     return lt->Array.element;
+  case TYPE_SLICE:
+    assert(lt->Slice.element != NULL);
+    return lt->Slice.element;
   case TYPE_STRUCT:
     assert(0 && "STRUCT");
   case TYPE_STRING:

@@ -39,6 +39,7 @@ common_link_args = llvm_ldflags + llvm_libs + llvm_system_libs
 # Everything except main.c, so it can be shared with the test binary.
 lib_src = files(
   'src/lexer.c',
+  'src/llvm_slice.c',
   'src/llvm_string.c',
   'src/llvm.c',
   'src/parser.c',
