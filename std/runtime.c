@@ -11,15 +11,22 @@ This is helper functions for the runtime
 
 #include <stdio.h>
 
-void append(Slice *slice, int32_t value) {
-    if (slice->len < slice->cap) {
-        slice->data[slice->len] = value;
-        slice->len++;
-    } else {
-      // TODO add reallocation here
-      fprintf(stderr, "panic: can't append to slice because len is over cap\n");
-      exit(1);
+void append(Slice *slice, const void *value) {
+    if (slice->len >= slice->cap) {
+        slice->cap = slice->cap == 0 ? 8 : slice->cap * 2;
+
+        slice->data = realloc(
+            slice->data,
+            slice->cap * slice->element_size
+        );
     }
+
+    memcpy(
+        (char *)slice->data + slice->len * slice->element_size,
+        value,
+        slice->element_size
+    );
+    slice->len++;
 }
 
 int32_t __str_eq(const char *a, int64_t alen, const char *b, int64_t blen) {

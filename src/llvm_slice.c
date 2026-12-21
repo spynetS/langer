@@ -62,13 +62,16 @@ LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt) {
   
   LLVMValueRef cap =
     LLVMBuildStructGEP2(lg->builder, type, var, 2, "cap");
-
   LLVMBuildStore(lg->builder, LLVMConstInt(lg->i64, DEFAULT_CAP_SIZE, 0), cap);
 
   LLVMValueRef len =
     LLVMBuildStructGEP2(lg->builder, type, var, 1, "len");
-
   LLVMBuildStore(lg->builder, LLVMConstInt(lg->i64, 0, 0), len);
+
+  LLVMValueRef element_size =
+    LLVMBuildStructGEP2(lg->builder, type, var, 3, "element_size");
+  LLVMValueRef size = LLVMSizeOf(get_llvm_type(lg, stmt->type->Slice.element));
+  LLVMBuildStore(lg->builder, size, element_size);
 
       
   // allocate memory for the slice array
@@ -81,7 +84,7 @@ LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt) {
     LLVMPointerType(get_llvm_type(lg, stmt->type->Slice.element),
                     0);
 
-  
+    
   // TODO check memory issues
   LLVMBuildStore(lg->builder, get_memory(lg, DEFAULT_CAP_SIZE*type_size, stmt->type->Slice.element), ptr);
   return var;

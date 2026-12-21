@@ -1385,9 +1385,16 @@ LLVMTypeRef get_slice_type(LLVMGenerator *lg, Type *type) {
   cap.type = malloc(sizeof(Type));
   cap.type->kind = TYPE_I64;
 
+  Member element_size = {0};
+  element_size.name = strdup("element_size");
+  element_size.type = malloc(sizeof(Type));
+  element_size.type->kind = TYPE_I64;
+
+
   arrput(struc.members, data);
   arrput(struc.members, len);
   arrput(struc.members, cap);
+  arrput(struc.members, element_size);
 
 
   return create_struct_decl_type(lg, struc);
