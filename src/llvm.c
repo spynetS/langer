@@ -545,14 +545,14 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
-void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, size_t len) {
+void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, LLVMValueRef len) {
   LLVMBuilderRef b = lg->builder;
   LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
   LLVMTypeRef idx_ty = LLVMTypeOf(index);
 
   // Unsigned compare: a negative index becomes a huge number,
   // so one check covers both i < 0 and i >= len.
-  LLVMValueRef len_val = LLVMConstInt(idx_ty, len, 0);
+  LLVMValueRef len_val = len;// LLVMConstInt(idx_ty, len, 0);
   LLVMValueRef oob = LLVMBuildICmp(b, LLVMIntUGE, index, len_val, "oob");
 
   LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlock(fn, "bounds.fail");
@@ -568,7 +568,7 @@ void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, size_t len) {
 
   LLVMValueRef args[] = {
     LLVMBuildSExt(b, index, LLVMInt64Type(), ""),  // keep sign for a nice message
-    LLVMConstInt(LLVMInt64Type(), len, 0),
+    len,
   };
   LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
   LLVMBuildUnreachable(b);
@@ -604,7 +604,6 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
         0,
         "data_ptr"
     );
-
     // Load actual data pointer
     base = LLVMBuildLoad2(
         lg->builder,
@@ -614,6 +613,9 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
         data_ptr,
         "data"
     );
+
+    len = LLVMBuildStructGEP2(lg->builder, slice_type, slice, 1, "slice_len");
+
 
     elem_type = get_llvm_type(lg, expr.left->type->Slice.element);
     /* if (!expr.left->type->Array.runtime_sized) */
@@ -635,7 +637,7 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   // TODO make a runtime dynamic array
   if (len) {
         // 1. Compile-time check for constant indices
-    if (LLVMIsAConstantInt(index)) {
+    if (LLVMIsAConstantInt(index) && expr.left->type->kind == TYPE_ARRAY) {
       long long i = LLVMConstIntGetSExtValue(index);
       if (i < 0 || i >= (long long)(expr.left->type->Array.length)) {
         log_span(expr.left->span,
@@ -645,7 +647,8 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
       }
     } else {
       // 2. Runtime check for everything else
-      emit_bounds_check(lg, index, expr.left->type->Array.length);
+      LLVMValueRef loaded_len = LLVMBuildLoad2(lg->builder, lg->i32, len, "loaded_len");
+      emit_bounds_check(lg, index, loaded_len);
     }
   }
 

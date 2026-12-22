@@ -709,6 +709,9 @@ Type *resolve_append(TypeResolver *resolver, Ast *node) {
   if (type->kind != TYPE_POINTER) {
     log_span(node->value.append_expr.identifer->span, "error: append arguments need to be a adress. Try '&arr'\n");
     assert(0);
+  } else if (type->Pointer.base->kind != TYPE_SLICE){
+    log_span(node->value.append_expr.identifer->span, "error: append can only be used on slices. (arr: []int) not (arr: [10]int)\n");
+    assert(0);
   }
   resolve_type(resolver, node->value.append_expr.value);
 
