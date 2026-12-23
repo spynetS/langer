@@ -1185,16 +1185,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
 
     LLVMTypeRef type = get_llvm_type(lg, stmt->type);
     LLVMValueRef var = NULL;
-    
-    if (stmt->type->kind == TYPE_SLICE) {
-      // TODO alloc memory for ptr
-      // TODO set cap
-      int slice_default_cap = 50;
 
-      var = init_slice(lg, stmt);
-      // set cap of slice
-      
-      
+    if (stmt->type->kind == TYPE_SLICE) {
+      var = LLVMBuildAlloca(lg->builder, type, "slice");
+      var = init_slice(lg, stmt, var);
     } else if (stmt->type->kind == TYPE_ARRAY) {
       assert(stmt->value.variable_decl.type->value.array_type.size != NULL);
       print_ast(stmt->value.variable_decl.type->value.array_type.size, 0);
@@ -1208,7 +1202,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
        var = LLVMBuildAlloca(lg->builder, type, name);
     }
 
-    if(stmt->value.variable_decl.left->kind == AST_IDENTIFER){
+    if (stmt->value.variable_decl.left->kind == AST_IDENTIFER) {
       save_type(lg, name, type);
       shput(lg->values, name, var);
     } else {assert(0);};
@@ -1236,6 +1230,11 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
             LLVMValueRef initlizer = create_stmt(lg, decl.members[i]->value.variable_decl.initlizer);
             LLVMValueRef field_ptr = LLVMBuildStructGEP2(lg->builder, type, var, i, "id.param.ptr");
             LLVMBuildStore(lg->builder, initlizer, field_ptr);
+          } else if (decl.members[i]->type->kind == TYPE_SLICE) {
+            // if it is a slice we need to initlize it, allocate memory, set cap and length
+            LLVMValueRef field_ptr =
+                LLVMBuildStructGEP2(lg->builder, type, var, i, "id.param.ptr");
+             init_slice(lg, decl.members[i], field_ptr);
           }
         }
       }
@@ -1353,18 +1352,17 @@ LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl decl) {
   struct StructType struct_type = {0};
   struct_type.name = decl.name;
   struct_type.members = NULL;
+  // TODO create initlization
   for (int i = 0; i < arrlen(decl.members); i++) {
     Member m = {0};
 
     if (decl.members[i]->value.variable_decl.initlizer != NULL) {
       print_ast(decl.members[i]->value.variable_decl.initlizer, 0);
-      //assert(0);
-
     }
-
 
     m.name = strdup(decl.members[i]->value.variable_decl.left->value.identifer_expr.value);
     m.type = decl.members[i]->type;
+
     arrput(struct_type.members, m);
   }
 

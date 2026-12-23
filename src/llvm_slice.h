@@ -10,7 +10,7 @@
 #include "./llvm.h"
 
 
-LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt);
+LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt, LLVMValueRef var);
 
 
 #endif

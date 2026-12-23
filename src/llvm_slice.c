@@ -51,12 +51,12 @@ LLVMValueRef get_memory(LLVMGenerator *lg, int mem_size, Type *cast) {
 }
 
 // TODO make it not depend on malloc but a more generic way
-LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt) {
+LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt, LLVMValueRef var) {
 
   int type_size = 4;
 
   LLVMTypeRef type = get_llvm_type(lg, stmt->type);
-  LLVMValueRef var = LLVMBuildAlloca(lg->builder, type, "slice");
+  
   
   LLVMValueRef cap =
     LLVMBuildStructGEP2(lg->builder, type, var, 2, "cap");
