@@ -29,6 +29,8 @@ const char *token_kind_to_string(TokenKind kind)
 
   case TOKEN_CAST:    return "TOKEN_CAST";
   case TOKEN_SIZEOF:   return "TOKEN_SIZEOF";
+  case TOKEN_APPEND:   return "TOKEN_APPEND";
+  case TOKEN_LEN:   return "TOKEN_LEN";
 
 
   case TOKEN_FOR:     return "TOKEN_FOR";

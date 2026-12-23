@@ -56,6 +56,7 @@ typedef enum {
   AST_CAST,
   AST_SIZEOF,
   AST_APPEND,
+  AST_LEN,
 
 
   // Types
@@ -245,6 +246,10 @@ typedef struct  {
 
 typedef struct  {
   Ast *identifer;
+} LenExpr;
+
+typedef struct  {
+  Ast *identifer;
   Ast *value;
 } AppendExpr;
 
@@ -273,6 +278,7 @@ typedef struct Ast {
     CastExpr cast_expr;
     SizeOfExpr sizeof_expr;
     AppendExpr append_expr;
+    LenExpr len_expr;
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;

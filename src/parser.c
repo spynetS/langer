@@ -476,6 +476,16 @@ Ast *parse_primary(Parser *p) {
     ast->value.cast_expr.cast_type = type;
     return ast;
   }
+  case TOKEN_LEN: {
+    parser_expect(p, TOKEN_LPAR);
+    Ast *identier = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
+
+
+    ast = new_ast(AST_LEN, span_combine(token.span, parser_peek(p).span));
+    ast->value.len_expr.identifer = identier;
+    return ast;
+  }
   case TOKEN_APPEND: {
     parser_expect(p, TOKEN_LPAR);
     Ast *identier = parse_or(p); // OR?

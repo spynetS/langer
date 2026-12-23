@@ -21,10 +21,10 @@ func main(): int {
 }
 ```
 
-
 - [x] append
 - [ ] remove
 - [ ] resize (set the size of the slice)
+
   ```go
   arr: []int;
   resize(&arr, 100);

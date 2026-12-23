@@ -707,7 +707,7 @@ Type *resolve_append(TypeResolver *resolver, Ast *node) {
   assert(node->kind == AST_APPEND);
   Type *type = resolve_type(resolver, node->value.append_expr.identifer);
   if (type->kind != TYPE_POINTER) {
-    log_span(node->value.append_expr.identifer->span, "error: append arguments need to be a adress. Try '&arr'\n");
+    log_span(node->value.append_expr.identifer->span, "error: append argument need to be a adress. Try '&arr'\n");
     assert(0);
   } else if (type->Pointer.base->kind != TYPE_SLICE){
     log_span(node->value.append_expr.identifer->span, "error: append can only be used on slices. (arr: []int) not (arr: [10]int)\n");
@@ -717,6 +717,17 @@ Type *resolve_append(TypeResolver *resolver, Ast *node) {
 
   // TODO maybe we should return the value?
   return new_type(TYPE_VOID); 
+}
+
+Type *resolve_len(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_LEN);
+  Type *type = resolve_type(resolver, node->value.len_expr.identifer);
+  if (type->kind != TYPE_POINTER) {
+    log_span(node->value.append_expr.identifer->span, "error: len argument need to be a adress. Try '&arr'\n");
+    assert(0);
+  } 
+
+  return new_type(TYPE_I64); // U64?
 }
 
 
@@ -794,6 +805,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_CAST: type = resolve_cast(resolver, node); break;
   case AST_SIZEOF: type = resolve_sizeof(resolver, node); break;
   case AST_APPEND: type = resolve_append(resolver, node); break;
+  case AST_LEN: type = resolve_len(resolver, node); break;
   case AST_COMPOUND_LITERAL: assert(0);
   case AST_IF:
     resolve_type(resolver, node->value.if_stmt.condition);

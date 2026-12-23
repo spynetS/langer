@@ -11,6 +11,11 @@ This is helper functions for the runtime
 
 #include <stdio.h>
 
+// usigned int?
+int64_t __slice_len(Slice *slice) {
+  return slice->len;
+}
+
 void append(Slice *slice, const void *value) {
     if (slice->len >= slice->cap) {
         slice->cap = slice->cap == 0 ? 8 : slice->cap * 2;
@@ -28,6 +33,12 @@ void append(Slice *slice, const void *value) {
     );
     slice->len++;
 }
+
+int32_t __str_eq(String *str) {
+
+  return str->len;
+}
+
 
 int32_t __str_eq(const char *a, int64_t alen, const char *b, int64_t blen) {
   return alen == blen && memcmp(a, b, alen) == 0;
