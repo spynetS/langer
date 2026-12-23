@@ -34,8 +34,7 @@ void append(Slice *slice, const void *value) {
     slice->len++;
 }
 
-int32_t __str_eq(String *str) {
-
+int32_t __str_len(String *str) {
   return str->len;
 }
 

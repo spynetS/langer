@@ -326,6 +326,9 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
   }
 
 
+  // TODO check if parameters exsits and their types?
+
+
   if (left_type->kind == TYPE_POINTER) {
     left_type = left_type->Pointer.base;
   }

@@ -991,12 +991,52 @@ LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
 
 LLVMValueRef create_len(LLVMGenerator *lg, LenExpr expr) {
   assert(expr.identifer->type->kind == TYPE_POINTER);
-  Type *arg_type = expr.identifer->type;
-  //switch () {}
+  Type *arg_type = expr.identifer->type->Pointer.base;
 
-  return NULL;
+  LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
+    
+  LLVMValueRef args[] = { arr, };
 
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+  };
+
+  LLVMTypeRef len_type = LLVMFunctionType(lg->i64,
+                                             param_types,
+                                             1,
+                                             0);
+  LLVMValueRef len_func = NULL;
+  int l = 32;
+  char fun_name[l];
+  switch (arg_type->kind) {
+  case TYPE_ARRAY:
+    if (!arg_type->Array.runtime_sized)
+      return LLVMConstInt(lg->i64, arg_type->Array.length, 0);
+    assert(0 && "TODO runtime array");
+  case TYPE_SLICE:
+    snprintf(fun_name, l, "__slice_len");
+    break;
+  case TYPE_STRING:
+    snprintf(fun_name, l, "__str_len");
+    break;
+  default:
+    log_span(expr.identifer->span,
+             "error: type can't do len operation on '%s' \n",
+             type_kind_name(arg_type->kind)
+            );
+    assert(0);
+  }
+
+  len_func = LLVMGetNamedFunction(lg->module, fun_name);
+
+  if (!len_func) {
+    len_func = LLVMAddFunction(lg->module, fun_name, len_type);
+  }
+
+  return LLVMBuildCall2(lg->builder, len_type, len_func, args, 1, "");
 }
+
+
 
 
 LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {

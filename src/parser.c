@@ -265,7 +265,8 @@ bool is_struct_decl(Parser* p) {
 
 
 bool parser_is(Parser *p, TokenKind kind) {
-  //print_token(parser_peek(p));
+  printf("PARSER IS IT A  %s ", token_kind_to_string(kind));
+  print_token(parser_peek(p));
   if (parser_peek(p).kind == kind) {
     debug_log("parser is \n");
     parser_advance(p);
@@ -393,6 +394,51 @@ char decode_char_literal(const char *lexeme)
     }
 }
 
+Ast *parse_identifier(Parser *p, Token identifier) {
+  Ast *ast = malloc(sizeof(Ast));
+
+  const char *value = identifier.lexeme;
+  assert(value != NULL);
+  
+  if(strcmp(value, "len") == 0 && parser_is(p, TOKEN_LPAR)) {
+    Ast *identier = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
+
+
+    ast = new_ast(AST_LEN, span_combine(identifier.span, parser_peek(p).span));
+    ast->value.len_expr.identifer = identier;
+    return ast;
+  }
+  if(strcmp(value, "append") == 0 && parser_is(p, TOKEN_LPAR)) {
+    Ast *identier = parse_or(p); // OR?
+    parser_expect(p, TOKEN_COMMA);
+    Ast *value = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
+
+
+    ast = new_ast(AST_APPEND, span_combine(identifier.span, parser_peek(p).span));
+    ast->value.append_expr.identifer = identier;
+    ast->value.append_expr.value = value;
+    return ast;
+  }
+  if(strcmp(value, "sizeof") == 0 && parser_is(p, TOKEN_LPAR)) {
+    Ast *expr = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
+
+    ast = new_ast(AST_SIZEOF, span_combine(identifier.span, expr->span));
+    ast->value.sizeof_expr.expression = expr;
+    return ast;
+  }
+  // of no special identifier found 
+  ast->kind = AST_IDENTIFER;
+  ast->value.identifer_expr = (IdentiferExpr){
+    identifier.lexeme
+  };
+
+  
+  return ast;
+}
+
 Ast *parse_primary(Parser *p) {
   Token token = parser_advance(p);
   Ast *ast = new_ast(0, token.span);
@@ -457,11 +503,8 @@ Ast *parse_primary(Parser *p) {
 
   case TOKEN_IDENTIFER:
     debug_log("Primary identifer %s\n", token.lexeme);
-    ast->kind = AST_IDENTIFER;
-    ast->value.identifer_expr = (IdentiferExpr){
-      token.lexeme
-    };
-    return ast;
+    free(ast); // free the old
+    return parse_identifier(p, token);
   case TOKEN_LPAR:
     ast = parse_expression(p);
     parser_expect(p, TOKEN_RPAR);
@@ -474,38 +517,6 @@ Ast *parse_primary(Parser *p) {
     ast = new_ast(AST_CAST, span_combine(token.span, expr->span));
     ast->value.cast_expr.expression = expr;
     ast->value.cast_expr.cast_type = type;
-    return ast;
-  }
-  case TOKEN_LEN: {
-    parser_expect(p, TOKEN_LPAR);
-    Ast *identier = parse_or(p); // OR?
-    parser_expect(p, TOKEN_RPAR);
-
-
-    ast = new_ast(AST_LEN, span_combine(token.span, parser_peek(p).span));
-    ast->value.len_expr.identifer = identier;
-    return ast;
-  }
-  case TOKEN_APPEND: {
-    parser_expect(p, TOKEN_LPAR);
-    Ast *identier = parse_or(p); // OR?
-    parser_expect(p, TOKEN_COMMA);
-    Ast *value = parse_or(p); // OR?
-    parser_expect(p, TOKEN_RPAR);
-
-
-    ast = new_ast(AST_APPEND, span_combine(token.span, parser_peek(p).span));
-    ast->value.append_expr.identifer = identier;
-    ast->value.append_expr.value = value;
-    return ast;
-  }
-  case TOKEN_SIZEOF: {
-    parser_expect(p, TOKEN_LPAR);
-    Ast *expr = parse_or(p); // OR?
-    parser_expect(p, TOKEN_RPAR);
-
-    ast = new_ast(AST_SIZEOF, span_combine(token.span, expr->span));
-    ast->value.sizeof_expr.expression = expr;
     return ast;
   }
   default:
