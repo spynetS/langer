@@ -733,6 +733,17 @@ Type *resolve_len(TypeResolver *resolver, Ast *node) {
   return new_type(TYPE_I64); // U64?
 }
 
+Type *resolve_del(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_DEL);
+  Type *type = resolve_type(resolver, node->value.del_expr.identifer);
+  if (type->kind != TYPE_POINTER) {
+    log_span(node->value.del_expr.identifer->span, "error: del argument need to be a adress. Try '&arr'\n");
+    assert(0);
+  } 
+  // return error code?
+  return new_type(TYPE_VOID); 
+}
+
 
 Type *resolve_cast(TypeResolver *resolver, Ast *node) {  
   assert(node->kind == AST_CAST);
@@ -809,6 +820,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_SIZEOF: type = resolve_sizeof(resolver, node); break;
   case AST_APPEND: type = resolve_append(resolver, node); break;
   case AST_LEN: type = resolve_len(resolver, node); break;
+  case AST_DEL: type = resolve_del(resolver, node); break;
   case AST_COMPOUND_LITERAL: assert(0);
   case AST_IF:
     resolve_type(resolver, node->value.if_stmt.condition);

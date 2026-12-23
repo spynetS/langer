@@ -409,7 +409,13 @@ Ast *parse_identifier(Parser *p, Token identifier) {
     ast->value.len_expr.identifer = identier;
     return ast;
   }
-  if(strcmp(value, "append") == 0 && parser_is(p, TOKEN_LPAR)) {
+  if(strcmp(value, "del") == 0 && parser_is(p, TOKEN_LPAR)) {
+    Ast *identier = parse_or(p); // OR?
+    parser_expect(p, TOKEN_RPAR);
+    ast = new_ast(AST_DEL, span_combine(identifier.span, parser_peek(p).span));
+    ast->value.len_expr.identifer = identier;
+    return ast;
+  }  if(strcmp(value, "append") == 0 && parser_is(p, TOKEN_LPAR)) {
     Ast *identier = parse_or(p); // OR?
     parser_expect(p, TOKEN_COMMA);
     Ast *value = parse_or(p); // OR?

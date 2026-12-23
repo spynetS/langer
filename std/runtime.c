@@ -5,6 +5,7 @@ This is helper functions for the runtime
   
 #include "./runtime.h"
 
+#include <assert.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -14,6 +15,15 @@ This is helper functions for the runtime
 // usigned int?
 int64_t __slice_len(Slice *slice) {
   return slice->len;
+}
+
+void __slice_del(Slice *slice) {
+  slice->cap = 0;
+  slice->len = 0;
+  assert(slice->data != NULL);
+  if(slice->data != NULL)
+    free(slice->data);
+  slice->data = NULL;
 }
 
 void append(Slice *slice, const void *value) {
