@@ -265,7 +265,6 @@ bool is_struct_decl(Parser* p) {
 
 
 bool parser_is(Parser *p, TokenKind kind) {
-  printf("PARSER IS IT A  %s ", token_kind_to_string(kind));
   print_token(parser_peek(p));
   if (parser_peek(p).kind == kind) {
     debug_log("parser is \n");
@@ -361,7 +360,7 @@ Token parser_skip(Parser *p, TokenKind kind) {
 }
 
 Ast *new_ast(AstKind kind, SourceSpan span) {
-  Ast *ast = malloc(sizeof(Ast));
+  Ast *ast = calloc(1, sizeof(Ast));
   ast->type = NULL;
   ast->kind = kind;
   ast->span = span;
@@ -395,11 +394,10 @@ char decode_char_literal(const char *lexeme)
 }
 
 Ast *parse_identifier(Parser *p, Token identifier) {
-  Ast *ast = malloc(sizeof(Ast));
-
   const char *value = identifier.lexeme;
   assert(value != NULL);
   
+  Ast *ast = NULL;
   if(strcmp(value, "len") == 0 && parser_is(p, TOKEN_LPAR)) {
     Ast *identier = parse_or(p); // OR?
     parser_expect(p, TOKEN_RPAR);
@@ -436,7 +434,7 @@ Ast *parse_identifier(Parser *p, Token identifier) {
     return ast;
   }
   // of no special identifier found 
-  ast->kind = AST_IDENTIFER;
+  ast = new_ast(AST_IDENTIFER, identifier.span);
   ast->value.identifer_expr = (IdentiferExpr){
     identifier.lexeme
   };
