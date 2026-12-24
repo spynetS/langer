@@ -30,4 +30,4 @@ func main(): int {
   resize(&arr, 100);
   arr[99] = 99;
   ```
-- [ ] len
+- [x] len
