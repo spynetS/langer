@@ -545,36 +545,80 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
-void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, LLVMValueRef len) {
-  LLVMBuilderRef b = lg->builder;
-  LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
-  LLVMTypeRef idx_ty = LLVMTypeOf(index);
+void emit_bounds_check(
+    LLVMGenerator *lg,
+    LLVMValueRef index,
+    LLVMValueRef len
+) {
+    LLVMBuilderRef b = lg->builder;
 
-  // Unsigned compare: a negative index becomes a huge number,
-  // so one check covers both i < 0 and i >= len.
-  LLVMValueRef len_val = len;// LLVMConstInt(idx_ty, len, 0);
-  LLVMValueRef oob = LLVMBuildICmp(b, LLVMIntUGE, index, len_val, "oob");
+    LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
 
-  LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlock(fn, "bounds.fail");
-  LLVMBasicBlockRef ok_bb   = LLVMAppendBasicBlock(fn, "bounds.ok");
-  LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(lg->context);
 
-  // Failure path: call a runtime function that prints and exits
-  LLVMPositionBuilderAtEnd(b, fail_bb);
-  LLVMTypeRef params[] = { LLVMInt64Type(), LLVMInt64Type() };
-  LLVMTypeRef panic_ty = LLVMFunctionType(LLVMVoidType(), params, 2, 0);
-  LLVMValueRef panic = LLVMGetNamedFunction(lg->module, "std.panic_bounds");
-  if (!panic) panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+    // Normalize index to i64.
+    LLVMTypeRef idx_ty = LLVMTypeOf(index);
 
-  LLVMValueRef args[] = {
-    LLVMBuildSExt(b, index, LLVMInt64Type(), ""),  // keep sign for a nice message
-    len,
-  };
-  LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
-  LLVMBuildUnreachable(b);
+    LLVMValueRef index64 = index;
 
-  // Continue normal codegen in the OK block
-  LLVMPositionBuilderAtEnd(b, ok_bb);
+    if (LLVMGetTypeKind(idx_ty) == LLVMIntegerTypeKind) {
+        unsigned bits = LLVMGetIntTypeWidth(idx_ty);
+
+        if (bits < 64)
+            index64 = LLVMBuildSExt(b, index, i64, "index64");
+        else if (bits > 64)
+            index64 = LLVMBuildTrunc(b, index, i64, "index64");
+    }
+
+    // Normalize length to i64.
+    LLVMValueRef len64 = len;
+
+    if (LLVMGetTypeKind(LLVMTypeOf(len)) == LLVMIntegerTypeKind) {
+        unsigned bits = LLVMGetIntTypeWidth(LLVMTypeOf(len));
+
+        if (bits < 64)
+            len64 = LLVMBuildZExt(b, len, i64, "len64");
+        else if (bits > 64)
+            len64 = LLVMBuildTrunc(b, len, i64, "len64");
+    }
+
+    // Unsigned comparison catches negative indices too.
+    LLVMValueRef oob = LLVMBuildICmp(
+        b,
+        LLVMIntUGE,
+        index64,
+        len64,
+        "oob"
+    );
+
+    LLVMBasicBlockRef fail_bb =
+        LLVMAppendBasicBlockInContext(lg->context, fn, "bounds.fail");
+
+    LLVMBasicBlockRef ok_bb =
+        LLVMAppendBasicBlockInContext(lg->context, fn, "bounds.ok");
+
+    LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+
+    // Failure block
+    LLVMPositionBuilderAtEnd(b, fail_bb);
+
+    LLVMTypeRef params[] = { i64, i64 };
+    LLVMTypeRef panic_ty =
+        LLVMFunctionType(LLVMVoidTypeInContext(lg->context), params, 2, 0);
+
+    LLVMValueRef panic =
+        LLVMGetNamedFunction(lg->module, "std.panic_bounds");
+
+    if (!panic)
+        panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+
+    LLVMValueRef args[] = { index64, len64 };
+
+    LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
+    LLVMBuildUnreachable(b);
+
+    // Continue in success block
+    LLVMPositionBuilderAtEnd(b, ok_bb);
 }
 
 LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
@@ -647,7 +691,7 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
       }
     } else {
       // 2. Runtime check for everything else
-      LLVMValueRef loaded_len = LLVMBuildLoad2(lg->builder, lg->i32, len, "loaded_len");
+      LLVMValueRef loaded_len = LLVMBuildLoad2(lg->builder, lg->i64, len, "loaded_len");
       emit_bounds_check(lg, index, loaded_len);
     }
   }
@@ -1082,17 +1126,20 @@ LLVMValueRef create_len(LLVMGenerator *lg, LenExpr expr) {
 LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {
 
   LLVMTypeRef value_type = get_llvm_type(lg, expr.value->type);
+  LLVMValueRef value = create_stmt(lg, expr.value);
 
-  LLVMValueRef value =
-    LLVMBuildAlloca(lg->builder, value_type, "value_to_append");
-  LLVMBuildStore(lg->builder, create_stmt(lg, expr.value), value);
-  
+
+  LLVMTypeRef type = LLVMTypeOf(value);
+  LLVMValueRef ptr = LLVMBuildAlloca(lg->builder, type, "value_to_append");
+
+  LLVMBuildStore(lg->builder, value, ptr);
+ 
 
   LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
 
     LLVMValueRef args[] = {
         arr,
-        value
+        ptr
     };
 
     LLVMTypeRef param_types[] = {

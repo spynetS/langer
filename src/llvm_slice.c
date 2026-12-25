@@ -53,8 +53,18 @@ LLVMValueRef get_memory(LLVMGenerator *lg, int mem_size, Type *cast) {
 // TODO make it not depend on malloc but a more generic way
 LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt, LLVMValueRef var) {
 
-  int type_size = 4;
 
+  // Retrine the element_type ssize. This is used to allocate memory
+  LLVMTargetDataRef data =
+    LLVMCreateTargetData(LLVMGetDataLayout(lg->module));
+
+  LLVMTypeRef element_type = get_llvm_type(lg, stmt->type->Slice.element);
+
+  unsigned long long type_size = LLVMABISizeOfType(data, element_type);
+
+  LLVMDisposeTargetData(data);
+  
+  // init the slice
   LLVMTypeRef type = get_llvm_type(lg, stmt->type);
   
   
@@ -68,7 +78,7 @@ LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt, LLVMValueRef var) {
 
   LLVMValueRef element_size =
     LLVMBuildStructGEP2(lg->builder, type, var, 3, "element_size");
-  LLVMValueRef size = LLVMSizeOf(get_llvm_type(lg, stmt->type->Slice.element));
+  LLVMValueRef size = LLVMSizeOf(element_type);
   LLVMBuildStore(lg->builder, size, element_size);
 
       
