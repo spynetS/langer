@@ -86,13 +86,6 @@ LLVMValueRef init_slice(LLVMGenerator *lg, Ast *stmt, LLVMValueRef var) {
   LLVMValueRef ptr =
     LLVMBuildStructGEP2(lg->builder, type, var, 0, "ptr");
 
-
-
-  LLVMTypeRef element_ptr_type =
-    LLVMPointerType(get_llvm_type(lg, stmt->type->Slice.element),
-                    0);
-
-    
   // TODO check memory issues
   LLVMBuildStore(lg->builder, get_memory(lg, DEFAULT_CAP_SIZE*type_size, stmt->type->Slice.element), ptr);
   return var;

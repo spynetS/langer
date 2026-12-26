@@ -41,11 +41,16 @@ const char *token_kind_to_string(TokenKind kind)
   case TOKEN_I16:     return "TOKEN_I16";
   case TOKEN_I32:     return "TOKEN_I32";
   case TOKEN_I64:     return "TOKEN_I64";
+  case TOKEN_U8:      return "TOKEN_U8";
+  case TOKEN_U16:     return "TOKEN_U16";
+  case TOKEN_U32:     return "TOKEN_U32";
+  case TOKEN_U64:     return "TOKEN_U64";
   case TOKEN_F32:     return "TOKEN_F32";
   case TOKEN_F64:     return "TOKEN_F64";
 
     // Identifiers
   case TOKEN_IDENTIFER: return "TOKEN_IDENTIFER";
+  case TOKEN_STRING: return "TOKEN_STRING";
 
     // Literals
   case TOKEN_INTEGER_LITERAL: return "TOKEN_INTEGER_LITERAL";
@@ -209,7 +214,6 @@ char *get_line(SourcePos pos) {
 
   char *line = NULL;
   size_t capacity = 256*2;
-  ssize_t length;
 
   for (int i = 1; i <= pos.line; i++) {
     if (getline(&line, &capacity, file) == -1) {

@@ -736,12 +736,6 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
     LLVMValueRef ptr = shget(lg->values, name);
 
 
-    /* printf("LVALUE TYPE: %s\n", type_kind_name(expr->type->kind)); */
-    /*
-    /* if (expr->type != NULL && expr->type->kind == TYPE_STRING) { */
-    /*   LLVMValueRef ptr = get_string_data(lg, expr); */
-    /*   return ptr; */
-    /* } */
     assert(ptr != NULL);
     return ptr;
   }
@@ -1123,7 +1117,6 @@ LLVMValueRef create_append(LLVMGenerator *lg, Ast **parameters) {
   Ast *slice_ast = parameters[0];
   Ast *append_arg = parameters[1];
 
-  LLVMTypeRef value_type = get_llvm_type(lg, append_arg->type);
   LLVMValueRef value = create_stmt(lg, append_arg);
 
 
@@ -1652,6 +1645,8 @@ LLVMTypeRef get_slice_or_create(LLVMGenerator *lg, Type *type) {
   case TYPE_POINTER: otype = type->Pointer.base->kind; break;
   case TYPE_ARRAY: otype = type->Array.element->kind; break;
   case TYPE_SLICE: otype = type->Slice.element->kind; break;
+  default:
+    assert(0);
   }
   snprintf(key, 256, "%s_%s", type_kind_name(type->kind),
            type_kind_name(otype));
