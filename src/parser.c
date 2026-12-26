@@ -625,7 +625,9 @@ Ast *parse_term(Parser *p) {
         Token token = parser_peek(p);
 
         if (token.kind != TOKEN_STAR &&
-            token.kind != TOKEN_SLASH) {
+            token.kind != TOKEN_SLASH &&
+            token.kind != TOKEN_MOD
+           ) {
             break;
         }
 

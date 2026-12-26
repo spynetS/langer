@@ -461,6 +461,8 @@ LLVMValueRef create_binary(LLVMGenerator *lg, BinaryExpr expr) {
     return !floating ? LLVMBuildSub(b, left, right, "tmp") : LLVMBuildFSub(b, left, right, "tmpf");
   case TOKEN_STAR:
     return !floating ? LLVMBuildMul(b, left, right, "tmp") : LLVMBuildFMul(b, left, right, "tmpf");
+  case TOKEN_MOD:
+    return !is_u ? LLVMBuildSRem(b, left, right, "tmp") : LLVMBuildURem(b, left, right, "tmpf");
   case TOKEN_SLASH:
     if (floating)
       return LLVMBuildFDiv(b, left, right, " tmpf");
