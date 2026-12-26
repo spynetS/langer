@@ -917,6 +917,7 @@ unsigned get_int_bit_width(Type *type) {
         case TYPE_I32: return 32;
         case TYPE_I64: return 64;
         default:
+          printf("%s\n", type_kind_name(type->kind));
           assert(0 && "Not an integer type");
             return 0;
     }
@@ -929,11 +930,12 @@ LLVMValueRef cast_int_to_int(
     Type *to
 ) {
 
-  // if the value isnt int type return value
-  if (!(from->kind == TYPE_BYTE || from->kind == TYPE_I16 ||
-       from->kind == TYPE_I32 || from->kind == TYPE_I64 ||
-       from->kind == TYPE_BYTE || from->kind == TYPE_I16 ||
-       from->kind == TYPE_I32 || from->kind == TYPE_I64)) {
+  // only integer-to-integer casts are handled here
+  bool from_int = from->kind == TYPE_BYTE || from->kind == TYPE_I16 ||
+                  from->kind == TYPE_I32 || from->kind == TYPE_I64;
+  bool to_int = to->kind == TYPE_BYTE || to->kind == TYPE_I16 ||
+                to->kind == TYPE_I32 || to->kind == TYPE_I64;
+  if (!from_int || !to_int) {
     return value;
   }
   

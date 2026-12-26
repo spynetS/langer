@@ -144,6 +144,19 @@ MU_TEST(test_codegen_unsigned_int_to_float) {
 
 /* A declaration inside a while body must resolve and generate code in its
    own block scope. */
+/* Casting an integer to a float must not enter the integer-to-integer
+   conversion path. */
+MU_TEST(test_codegen_int_to_float_cast) {
+  char *ir = compile_to_ir(
+    "package int_float_cast_codegen;\n"
+    "func to_f32(x: i32): f32 { return cast(f32)x; }\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "sitofp i32") != NULL);
+  mu_check(strstr(ir, "fsub") == NULL);
+  free(ir);
+}
+
 MU_TEST(test_codegen_negative_integers) {
   char *ir = compile_to_ir(
     "package negative_integer_codegen;\n"
@@ -197,6 +210,7 @@ MU_TEST(test_codegen_while_block_local) {
 
 MU_TEST_SUITE(test_suite_llvm) {
   MU_RUN_TEST(test_codegen_signed_division);
+  MU_RUN_TEST(test_codegen_int_to_float_cast);
   MU_RUN_TEST(test_codegen_negative_integers);
   MU_RUN_TEST(test_codegen_while_block_local);
 
