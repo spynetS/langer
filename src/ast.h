@@ -54,10 +54,7 @@ typedef enum {
   AST_COMPOUND_LITERAL,
 
   AST_CAST,
-  AST_SIZEOF,
-  AST_APPEND,
-  AST_LEN,
-  AST_DEL,
+  AST_BUILTINCALL,
 
 
   // Types
@@ -244,19 +241,19 @@ typedef struct  {
   Ast *size;
 } ArrayType;
 
+typedef enum {
+  BUILTIN_LEN,
+  BUILTIN_DEL,
+  BUILTIN_APPEND,
+}  BuiltinKind;
 
 typedef struct  {
-  Ast *identifer;
-} LenExpr;
+  //Ast *identifer; // append
+  //const char *identifier; // append
+  BuiltinKind kind;
+  Ast **parameters; // &arr, 10
+} BuiltinCallExpr;
 
-typedef struct  {
-  Ast *identifer;
-} DelExpr;
-
-typedef struct  {
-  Ast *identifer;
-  Ast *value;
-} AppendExpr;
 
 
 typedef struct Ast {
@@ -281,10 +278,12 @@ typedef struct Ast {
     IndexExpr index_expr;
 
     CastExpr cast_expr;
-    SizeOfExpr sizeof_expr;
-    AppendExpr append_expr;
-    LenExpr len_expr;
-    DelExpr del_expr;
+    /* SizeOfExpr sizeof_expr; */
+    /* AppendExpr append_expr; */
+    /* LenExpr len_expr; */
+    /* DelExpr del_expr; */
+
+    BuiltinCallExpr builtincall_expr;
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;

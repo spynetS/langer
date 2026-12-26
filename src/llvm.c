@@ -1033,12 +1033,12 @@ LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
   return size;
 }
 
-LLVMValueRef create_del(LLVMGenerator *lg, LenExpr expr) {
-  assert(expr.identifer->type->kind == TYPE_POINTER);
-  Type *arg_type = expr.identifer->type->Pointer.base;
+LLVMValueRef create_del(LLVMGenerator *lg, Ast *ptr) {
+  assert(ptr->type->kind == TYPE_POINTER);
+  Type *arg_type = ptr->type->Pointer.base;
 
 
-    LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
+    LLVMValueRef arr = generate_lvalue(lg, ptr);
   LLVMValueRef args[] = { arr, };
   LLVMTypeRef param_types[] = {
     LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
@@ -1060,7 +1060,7 @@ LLVMValueRef create_del(LLVMGenerator *lg, LenExpr expr) {
     assert(0 && "Ermm what the sigma?");
     break;
   default:
-    log_span(expr.identifer->span,
+    log_span(ptr->span,
              "error: type can't do len operation on '%s' \n",
              type_kind_name(arg_type->kind)
             );
@@ -1078,12 +1078,11 @@ LLVMValueRef create_del(LLVMGenerator *lg, LenExpr expr) {
 
 }
 
+LLVMValueRef create_len(LLVMGenerator *lg, Ast *arg) {
+  assert(arg->type->kind == TYPE_POINTER);
+  Type *arg_type = arg->type->Pointer.base;
 
-LLVMValueRef create_len(LLVMGenerator *lg, LenExpr expr) {
-  assert(expr.identifer->type->kind == TYPE_POINTER);
-  Type *arg_type = expr.identifer->type->Pointer.base;
-
-  LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
+  LLVMValueRef arr = generate_lvalue(lg, arg);
   LLVMValueRef args[] = { arr, };
   LLVMTypeRef param_types[] = {
     LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
@@ -1104,7 +1103,7 @@ LLVMValueRef create_len(LLVMGenerator *lg, LenExpr expr) {
     snprintf(fun_name, l, "__str_len");
     break;
   default:
-    log_span(expr.identifer->span,
+    log_span(arg->span,
              "error: type can't do len operation on '%s' \n",
              type_kind_name(arg_type->kind)
             );
@@ -1120,13 +1119,13 @@ LLVMValueRef create_len(LLVMGenerator *lg, LenExpr expr) {
   return LLVMBuildCall2(lg->builder, len_type, len_func, args, 1, "");
 }
 
+LLVMValueRef create_append(LLVMGenerator *lg, Ast **parameters) {
 
+  Ast *slice_ast = parameters[0];
+  Ast *append_arg = parameters[1];
 
-
-LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {
-
-  LLVMTypeRef value_type = get_llvm_type(lg, expr.value->type);
-  LLVMValueRef value = create_stmt(lg, expr.value);
+  LLVMTypeRef value_type = get_llvm_type(lg, append_arg->type);
+  LLVMValueRef value = create_stmt(lg, append_arg);
 
 
   LLVMTypeRef type = LLVMTypeOf(value);
@@ -1135,7 +1134,7 @@ LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {
   LLVMBuildStore(lg->builder, value, ptr);
  
 
-  LLVMValueRef arr = generate_lvalue(lg, expr.identifer);
+  LLVMValueRef arr = generate_lvalue(lg, slice_ast);
 
     LLVMValueRef args[] = {
         arr,
@@ -1174,6 +1173,18 @@ LLVMValueRef create_append(LLVMGenerator *lg, AppendExpr expr) {
     return NULL;
 }
 
+LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
+  switch(expr.kind) {
+  case BUILTIN_DEL:
+    return create_del(lg, expr.parameters[0]);
+  case BUILTIN_APPEND:
+    return create_append(lg, expr.parameters);
+  case BUILTIN_LEN:
+    return create_len(lg, expr.parameters[0]);
+  }
+}
+
+
 
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type) {
 
@@ -1200,10 +1211,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
-  case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr);
-  case AST_APPEND           : return create_append(lg, stmt->value.append_expr);
-  case AST_LEN              : return create_len(lg, stmt->value.len_expr);
-  case AST_DEL              : return create_del(lg, stmt->value.len_expr);
+  /* case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr); */
+  /* case AST_APPEND           : return create_append(lg, stmt->value.append_expr); */
+  case AST_BUILTINCALL      : return create_builtincall(lg, stmt->value.builtincall_expr);
+    //case AST_DEL              : return create_del(lg, stmt->value.len_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);
@@ -1331,6 +1342,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     return var;
   }
   default:
+    print_ast(stmt,0);
     assert(0);
   }
   return NULL;

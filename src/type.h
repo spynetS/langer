@@ -43,7 +43,6 @@ struct Type {
 
     struct {
       Type *element;
-
     } Slice;
 
     struct {
@@ -67,5 +66,6 @@ struct Type {
   };
 };
 
+Type *new_type(TypeKind kind);
 
 #endif

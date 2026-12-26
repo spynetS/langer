@@ -397,49 +397,47 @@ Ast *parse_identifier(Parser *p, Token identifier) {
   const char *value = identifier.lexeme;
   assert(value != NULL);
   
-  Ast *ast = NULL;
+  BuiltinCallExpr expr;
+  expr.parameters = NULL;
+
   if(strcmp(value, "len") == 0 && parser_is(p, TOKEN_LPAR)) {
-    Ast *identier = parse_or(p); // OR?
+    Ast *arg = parse_or(p); // OR?
     parser_expect(p, TOKEN_RPAR);
 
-
-    ast = new_ast(AST_LEN, span_combine(identifier.span, parser_peek(p).span));
-    ast->value.len_expr.identifer = identier;
-    return ast;
+    expr.kind = BUILTIN_LEN;
+    arrput(expr.parameters, arg);
   }
-  if(strcmp(value, "del") == 0 && parser_is(p, TOKEN_LPAR)) {
-    Ast *identier = parse_or(p); // OR?
+  else if(strcmp(value, "del") == 0 && parser_is(p, TOKEN_LPAR)) {
+    arrput(expr.parameters, parse_or(p));
     parser_expect(p, TOKEN_RPAR);
-    ast = new_ast(AST_DEL, span_combine(identifier.span, parser_peek(p).span));
-    ast->value.len_expr.identifer = identier;
-    return ast;
-  }  if(strcmp(value, "append") == 0 && parser_is(p, TOKEN_LPAR)) {
-    Ast *identier = parse_or(p); // OR?
+    expr.kind = BUILTIN_DEL;
+  }
+  else if(strcmp(value, "append") == 0 && parser_is(p, TOKEN_LPAR)) {
+    expr.kind = BUILTIN_APPEND;
+    arrput(expr.parameters, parse_or(p));
     parser_expect(p, TOKEN_COMMA);
-    Ast *value = parse_or(p); // OR?
+    arrput(expr.parameters, parse_or(p));
     parser_expect(p, TOKEN_RPAR);
+  }
+  /* if(strcmp(value, "sizeof") == 0 && parser_is(p, TOKEN_LPAR)) { */
+  /*   Ast *expr = parse_or(p); // OR? */
+  /*   parser_expect(p, TOKEN_RPAR); */
 
-
-    ast = new_ast(AST_APPEND, span_combine(identifier.span, parser_peek(p).span));
-    ast->value.append_expr.identifer = identier;
-    ast->value.append_expr.value = value;
+  /*   ast = new_ast(AST_SIZEOF, span_combine(identifier.span, expr->span)); */
+  /*   ast->value.sizeof_expr.expression = expr; */
+  /*   return ast; */
+  /* } */
+  else {
+    // of no special identifier found 
+    Ast *ast = new_ast(AST_IDENTIFER, identifier.span);
+    ast->value.identifer_expr = (IdentiferExpr){
+      identifier.lexeme
+    };
     return ast;
   }
-  if(strcmp(value, "sizeof") == 0 && parser_is(p, TOKEN_LPAR)) {
-    Ast *expr = parse_or(p); // OR?
-    parser_expect(p, TOKEN_RPAR);
-
-    ast = new_ast(AST_SIZEOF, span_combine(identifier.span, expr->span));
-    ast->value.sizeof_expr.expression = expr;
-    return ast;
-  }
-  // of no special identifier found 
-  ast = new_ast(AST_IDENTIFER, identifier.span);
-  ast->value.identifer_expr = (IdentiferExpr){
-    identifier.lexeme
-  };
-
   
+  Ast *ast = new_ast(AST_BUILTINCALL, span_combine(identifier.span, parser_peek(p).span));
+  ast->value.builtincall_expr = expr;
   return ast;
 }
 
