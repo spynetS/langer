@@ -245,6 +245,7 @@ typedef enum {
   BUILTIN_LEN,
   BUILTIN_DEL,
   BUILTIN_SIZEOF,
+  BUILTIN_POP,
   BUILTIN_APPEND,
 }  BuiltinKind;
 

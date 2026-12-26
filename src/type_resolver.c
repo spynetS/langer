@@ -724,6 +724,19 @@ Type *resolve_builtincall(TypeResolver *resolver, Ast *node) {
 
     return new_type(TYPE_VOID); // U64?
   }
+  case BUILTIN_POP: {
+    Type *type = resolve_type(resolver, expr.parameters[0]);
+    
+    if (type->kind != TYPE_POINTER) {
+      log_span(expr.parameters[0]->span, "error: append argument need to be a adress. Try '&arr'\n");
+      assert(0);
+    } else if (type->Pointer.base->kind != TYPE_SLICE){
+      log_span(expr.parameters[0]->span, "error: append can only be used on slices. (arr: []int) not (arr: [10]int)\n");
+      assert(0);
+    }
+
+    return type->Pointer.base->Slice.element;
+  }
   case BUILTIN_LEN:
   case BUILTIN_SIZEOF:
     expr.parameters[0]->type = resolve_type(resolver, expr.parameters[0]);

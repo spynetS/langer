@@ -1135,41 +1135,79 @@ LLVMValueRef create_append(LLVMGenerator *lg, Ast **parameters) {
 
   LLVMValueRef arr = generate_lvalue(lg, slice_ast);
 
-    LLVMValueRef args[] = {
-        arr,
-        ptr
-    };
+  LLVMValueRef args[] = {arr, ptr};
 
-    LLVMTypeRef param_types[] = {
-        LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
-        LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0)
-    };
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0)
+  };
 
-    LLVMTypeRef append_type = LLVMFunctionType(
-        LLVMVoidTypeInContext(lg->context),
-        param_types,
-        2,
-        0
-    );
+  LLVMTypeRef append_type = LLVMFunctionType(
+                                             LLVMVoidTypeInContext(lg->context),
+                                             param_types,
+                                             2,
+                                             0
+                                            );
 
-    LLVMValueRef append_func =
-        LLVMGetNamedFunction(lg->module, "append");
+  LLVMValueRef append_func =
+    LLVMGetNamedFunction(lg->module, "append");
 
-    if (!append_func) {
-      append_func =
-        LLVMAddFunction(lg->module, "append", append_type);
-    }
+  if (!append_func) {
+    append_func =
+      LLVMAddFunction(lg->module, "append", append_type);
+  }
 
-    LLVMBuildCall2(
-        lg->builder,
-        append_type,
-        append_func,
-        args,
-        2,
-        ""
-    );
+  LLVMBuildCall2(
+                 lg->builder,
+                 append_type,
+                 append_func,
+                 args,
+                 2,
+                 ""
+                );
 
-    return NULL;
+  return NULL;
+}
+
+ 
+LLVMValueRef create_pop(LLVMGenerator *lg, Ast *ptr) {
+
+  LLVMValueRef arr = generate_lvalue(lg, ptr);
+  
+  LLVMTypeRef element_type = get_llvm_type(lg, ptr->type->Pointer.base->Slice.element);
+  LLVMValueRef result = LLVMBuildAlloca(lg->builder, element_type, "result");
+
+  LLVMValueRef args[] = {arr, result};
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+    LLVMPointerType(element_type, 0)
+  };
+
+
+  // get_llvm_type(lg, element_type)
+  LLVMTypeRef pop_type =
+    LLVMFunctionType(lg->i32,
+                     param_types,
+                     2,
+                     0);
+
+  LLVMValueRef pop_func =
+    LLVMGetNamedFunction(lg->module, "__slice_pop");
+
+  if (!pop_func) {
+    pop_func =
+      LLVMAddFunction(lg->module, "__slice_pop", pop_type);
+  }
+
+
+  LLVMBuildCall2(lg->builder, pop_type, pop_func, args, 2, "poped_success");
+   
+  // TODO: Check success and panic if the slice was empty.
+
+  return LLVMBuildLoad2(lg->builder,
+                        element_type,
+                        result,
+                        "pop_result");
 }
 
 LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
@@ -1180,6 +1218,8 @@ LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
     return create_append(lg, expr.parameters);
   case BUILTIN_LEN:
     return create_len(lg, expr.parameters[0]);
+  case BUILTIN_POP:
+    return create_pop(lg, expr.parameters[0]);
   case BUILTIN_SIZEOF:
     return create_sizeof(lg, expr.parameters[0]->type);
   }

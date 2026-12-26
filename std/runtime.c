@@ -6,6 +6,7 @@ This is helper functions for the runtime
 #include "./runtime.h"
 
 #include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -17,32 +18,26 @@ int64_t __slice_len(Slice *slice) {
   return slice->len;
 }
 
-void *slice_pop(Slice *slice) {
+int32_t __slice_pop(Slice *slice, void *out) {
     if (slice->len == 0) {
-        return NULL;
+        return -1;
     }
-
-    void *value = malloc(slice->element_size);
-
-    if (value == NULL) {
-        return NULL;
-    }
-
-    memcpy(
-        value,
-        (char *)slice->data + (slice->len - 1) * slice->element_size,
-        slice->element_size
-    );
 
     slice->len--;
 
-    return value;
+    memcpy(
+        out,
+        (char *)slice->data + slice->len * slice->element_size,
+        slice->element_size
+    );
+
+    return 0;
 }
 
 void __slice_del(Slice *slice) {
   slice->cap = 0;
   slice->len = 0;
-  assert(slice->data != NULL);
+  
   if(slice->data != NULL)
     free(slice->data);
   slice->data = NULL;

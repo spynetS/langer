@@ -425,6 +425,11 @@ Ast *parse_identifier(Parser *p, Token identifier) {
     arrput(expr.parameters, parse_or(p));
     parser_expect(p, TOKEN_RPAR);
   }
+  else if(strcmp(value, "pop") == 0 && parser_is(p, TOKEN_LPAR)) {
+    expr.kind = BUILTIN_POP;
+    arrput(expr.parameters, parse_or(p));
+    parser_expect(p, TOKEN_RPAR);
+  }
   else {
     // of no special identifier found 
     Ast *ast = new_ast(AST_IDENTIFER, identifier.span);
