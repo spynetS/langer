@@ -101,6 +101,28 @@ LLVMTypeRef get_type(LLVMGenerator *lg, const char* name) {
   return shget(lg->types, name);
 }
 
+static LLVMValueRef get_local_value(LLVMGenerator *lg, const char *name) {
+  LLVMValueRef ptr = shget(lg->values, name);
+  if (ptr != NULL) return ptr;
+
+  for (int i = (int)arrlen(lg->value_stack) - 1; i >= 0; i--) {
+    ptr = shget(lg->value_stack[i], name);
+    if (ptr != NULL) return ptr;
+  }
+  return NULL;
+}
+
+static void push_value_scope(LLVMGenerator *lg) {
+  arrput(lg->value_stack, lg->values);
+  lg->values = NULL;
+  sh_new_arena(lg->values);
+}
+
+static void pop_value_scope(LLVMGenerator *lg) {
+  shfree(lg->values);
+  lg->values = arrpop(lg->value_stack);
+}
+
 bool is_int_coercible_type(Type *t) {
   switch (t->kind) {
   case TYPE_BOOL:
@@ -350,7 +372,7 @@ LLVMValueRef create_call(LLVMGenerator *lg, CallExpr expr) {
 
 LLVMValueRef create_assign(LLVMGenerator *lg, AssignExpr expr) {
   if (expr.left->kind == AST_IDENTIFER) {
-    LLVMValueRef ptr = shget(lg->values, expr.left->value.identifer_expr.value);
+    LLVMValueRef ptr = get_local_value(lg, expr.left->value.identifer_expr.value);
     assert(ptr != NULL);
     LLVMValueRef value = create_stmt(lg, expr.value);
     assert(expr.left->type != NULL);
@@ -733,7 +755,7 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
     //    assert(expr->type != NULL);
 
     char *name = expr->value.identifer_expr.value;
-    LLVMValueRef ptr = shget(lg->values, name);
+    LLVMValueRef ptr = get_local_value(lg, name);
 
 
     assert(ptr != NULL);
@@ -1384,14 +1406,27 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
 }
 
 LLVMValueRef gen_block(LLVMGenerator *lg, BlockStmt block) {
+  SymbolTable *old_scope = lg->scurrent;
+  if (block.scope != NULL)
+    lg->scurrent = block.scope;
+
+  push_value_scope(lg);
+
+  LLVMValueRef result = NULL;
+  bool returned = false;
   for (int i = 0; i < arrlen(block.stmts); i ++) {
     Ast* stmt = block.stmts[i];
     print_ast(stmt,4);
-    LLVMValueRef val = create_stmt(lg, stmt);
-    if (stmt->kind == AST_RETURN)
-      return val;
+    result = create_stmt(lg, stmt);
+    if (stmt->kind == AST_RETURN) {
+      returned = true;
+      break;
+    }
   }
-  return NULL;
+
+  pop_value_scope(lg);
+  lg->scurrent = old_scope;
+  return returned ? result : NULL;
 }
 
 LLVMTypeRef create_function_type(LLVMGenerator *lg, struct FunctionType func) {

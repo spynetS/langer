@@ -360,6 +360,11 @@ void resolve_block(TypeResolver *resolver, Ast *node, Type *return_type) {
 
   if (!resolver->resolve_expr)
     return;
+
+  SymbolTable *old_scope = resolver->scope;
+  if (node->value.block_stmt.scope != NULL)
+    resolver->scope = node->value.block_stmt.scope;
+
   bool found_ret = false;
   BlockStmt block = node->value.block_stmt;
   for (int i = 0; i < arrlen(block.stmts); i++) {
@@ -375,6 +380,8 @@ void resolve_block(TypeResolver *resolver, Ast *node, Type *return_type) {
       }
     }
   }
+  resolver->scope = old_scope;
+
   bool has_return = return_type != NULL && return_type->kind != TYPE_VOID;
   if (has_return && !found_ret) {
     log_span(node->span,
@@ -840,6 +847,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
       resolve_type(resolver, node->value.if_stmt.else_if_stmt);
       convert_type(resolver, node->value.if_stmt.else_if_stmt);
     }
+    return new_type(TYPE_RESOLVING);
     break;
     // types
   case AST_TYPE_VOID:
