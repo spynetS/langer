@@ -22,6 +22,7 @@ char *output_file = "a.out";
 int should_delete_tmp_files = 1; // 0: no, 1: yes 
 int run = 0; // 0: doesnt run, 1: runs
 int no_std = 0;
+int compile_only = 0;
   
 void print_package(Package *package) {
   debug_log("package %s\n", package->package.value);
@@ -33,10 +34,12 @@ void print_help() {
   printf("Langer (%s) is a toy systems language inspired by go, odin and c\n", VERSION);
   printf("Compile file using `langer ./main.l -o main` which outputs a `main` executable \n\n");
 
-  printf("run     Run flag, if a executable was made it will be run\n");
-  printf("-o      Output flag, what the main exeutable should be names\n");
-  printf("--no-clean     Will prevent the compiler from removing the llvm generated code\n");
-  printf("--no-std     Will prevent the compiler from compiling std code\n");
+  printf("run         Run flag, if a executable was made it will be run\n");
+  printf("-c          Compile only\n");
+  printf("-L          Linker flags (ex -L -lraylib -lm)\n");
+  printf("-o          Output flag, what the main exeutable should be names\n");
+  printf("--no-clean  Will prevent the compiler from removing the llvm generated code\n");
+  printf("--no-std    Will prevent the compiler from compiling std code\n");
   
 }
 
@@ -57,6 +60,8 @@ void handle_args(int argc, char** argv, char*** files, char ***linker_flags) {
       i++;
     } else if (strcmp(argv[i], "run") == 0) {
       run = 1;
+    } else if (strcmp(argv[i], "-c") == 0) {
+      compile_only = 1;
     } else if (strcmp(argv[i], "--no-clean") == 0) {
       should_delete_tmp_files = 0;
     } else if (strcmp(argv[i], "--no-std") == 0) {
@@ -92,14 +97,18 @@ int remove_backend_files(char **files) {
 int compile_backend(char** files, char** linker_flags) {
   StringBuilder *builder = sb_create();
   sb_appendf(builder, "clang ");
+  if (compile_only == 1)
+    sb_appendf(builder, "-c ");
   for(int i = 0; i < arrlen(files); i++) {
     sb_appendf(builder, "%s ", files[i]);
   }
   for(int i = 0; i < arrlen(linker_flags); i++) {
     sb_appendf(builder, "%s ", linker_flags[i]);
   }
+  sb_appendf(builder, "./std/runtime.c ", output_file);
 
-  sb_appendf(builder, "./std/runtime.c -o %s", output_file);
+  if (compile_only != 1)
+    sb_appendf(builder, "-o %s", output_file);
 
   printf("running: %s\n", sb_concat(builder));
   int status = system(sb_concat(builder));
