@@ -22,6 +22,8 @@ func main(): int {
 ```
 
 - [x] append
+- [ ] insert
+- [ ] pop
 - [ ] remove
 - [ ] resize (set the size of the slice)
 
