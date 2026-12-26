@@ -33,7 +33,6 @@ LLVMValueRef get_string_len(LLVMGenerator *lg, LLVMValueRef v) {
 LLVMValueRef assign_string_value(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne) {
   LLVMValueRef str = get_string_struct(lg, assigne);
   LLVMValueRef base = LLVMBuildExtractValue(lg->builder, str, 0, "str.data");
-  LLVMValueRef len  = LLVMBuildExtractValue(lg->builder, str, 1, "str.len");
   LLVMValueRef store = LLVMBuildStore(lg->builder, value, base);
   return store;
 }
@@ -47,10 +46,10 @@ LLVMValueRef get_string_struct(LLVMGenerator *lg, LLVMValueRef ptr) {
 }
 
 
-LLVMValueRef build_add_string(LLVMGenerator *lg, LLVMValueRef left,
-                              LLVMValueRef right) {
+/* LLVMValueRef build_add_string(LLVMGenerator *lg, LLVMValueRef left, */
+/*                               LLVMValueRef right) { */
 
-}
+/* } */
 
 LLVMValueRef create_binary_string(LLVMGenerator *lg, BinaryExpr expr) {
 

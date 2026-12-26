@@ -18,6 +18,7 @@
 #include "symbol_table.h"
 #include "./llvm.h"
 #include "./llvm_string.h"
+#include "./llvm_slice.h"
 
 LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl struc);
 LLVMTypeRef create_struct_decl_type(LLVMGenerator *lg, struct StructType struc);
@@ -28,6 +29,8 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr);
 LLVMValueRef gen_block(LLVMGenerator *lg, BlockStmt block);
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type);
 
+
+LLVMTypeRef get_slice_or_create(LLVMGenerator *lg, Type* type);
 
 void remove_around_qoutes(char **str) {
   if((*str)[0] == '"' || (*str)[0] == '\'') (*str)++;
@@ -205,6 +208,9 @@ LLVMTypeRef get_llvm_type(LLVMGenerator *lg, Type *type) {
   case TYPE_FUNCTION:
     panic("TODO LLVM FUNCTION TYPE");
     break;
+  case TYPE_SLICE:
+    //LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
+    return get_slice_or_create(lg, type);
   case TYPE_ARRAY:
     LLVMTypeRef element_type = get_llvm_type(lg, type->Array.element);
     // if we are runtime sized we are infact a ptr bro
@@ -488,9 +494,13 @@ int get_struct_member_index(Type *pt, const char *member) {
   case TYPE_STRUCT:
     members = pt->Struct.members;
     break;
+  case TYPE_SLICE:
+    if (strcmp(member, "len") == 0)
+      return 1;
+    assert(0 && "not supported");
   case TYPE_STRING:
     // FIXME this and in typeresolver member access resolve feels like a hack
-    if(strcmp(member, "len") == 0) return 1;
+    if (strcmp(member, "len") == 0) return 1;
     if (strcmp(member, "data") == 0) return 0;
   default: assert(0);
   }
@@ -523,6 +533,7 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
 
   int index = get_struct_member_index(parent_type, member);
   assert(index >= 0);
+  assert(parent_type != NULL);
   LLVMTypeRef llvm_type = get_llvm_type(lg, parent_type);
 
   return LLVMBuildStructGEP2(
@@ -534,36 +545,80 @@ LLVMValueRef create_member_access(LLVMGenerator *lg, MemberAccessExpr expr) {
                             );
 }
 
-void emit_bounds_check(LLVMGenerator *lg, LLVMValueRef index, size_t len) {
-  LLVMBuilderRef b = lg->builder;
-  LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
-  LLVMTypeRef idx_ty = LLVMTypeOf(index);
+void emit_bounds_check(
+    LLVMGenerator *lg,
+    LLVMValueRef index,
+    LLVMValueRef len
+) {
+    LLVMBuilderRef b = lg->builder;
 
-  // Unsigned compare: a negative index becomes a huge number,
-  // so one check covers both i < 0 and i >= len.
-  LLVMValueRef len_val = LLVMConstInt(idx_ty, len, 0);
-  LLVMValueRef oob = LLVMBuildICmp(b, LLVMIntUGE, index, len_val, "oob");
+    LLVMValueRef fn = LLVMGetBasicBlockParent(LLVMGetInsertBlock(b));
 
-  LLVMBasicBlockRef fail_bb = LLVMAppendBasicBlock(fn, "bounds.fail");
-  LLVMBasicBlockRef ok_bb   = LLVMAppendBasicBlock(fn, "bounds.ok");
-  LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+    LLVMTypeRef i64 = LLVMInt64TypeInContext(lg->context);
 
-  // Failure path: call a runtime function that prints and exits
-  LLVMPositionBuilderAtEnd(b, fail_bb);
-  LLVMTypeRef params[] = { LLVMInt64Type(), LLVMInt64Type() };
-  LLVMTypeRef panic_ty = LLVMFunctionType(LLVMVoidType(), params, 2, 0);
-  LLVMValueRef panic = LLVMGetNamedFunction(lg->module, "std.panic_bounds");
-  if (!panic) panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+    // Normalize index to i64.
+    LLVMTypeRef idx_ty = LLVMTypeOf(index);
 
-  LLVMValueRef args[] = {
-    LLVMBuildSExt(b, index, LLVMInt64Type(), ""),  // keep sign for a nice message
-    LLVMConstInt(LLVMInt64Type(), len, 0),
-  };
-  LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
-  LLVMBuildUnreachable(b);
+    LLVMValueRef index64 = index;
 
-  // Continue normal codegen in the OK block
-  LLVMPositionBuilderAtEnd(b, ok_bb);
+    if (LLVMGetTypeKind(idx_ty) == LLVMIntegerTypeKind) {
+        unsigned bits = LLVMGetIntTypeWidth(idx_ty);
+
+        if (bits < 64)
+            index64 = LLVMBuildSExt(b, index, i64, "index64");
+        else if (bits > 64)
+            index64 = LLVMBuildTrunc(b, index, i64, "index64");
+    }
+
+    // Normalize length to i64.
+    LLVMValueRef len64 = len;
+
+    if (LLVMGetTypeKind(LLVMTypeOf(len)) == LLVMIntegerTypeKind) {
+        unsigned bits = LLVMGetIntTypeWidth(LLVMTypeOf(len));
+
+        if (bits < 64)
+            len64 = LLVMBuildZExt(b, len, i64, "len64");
+        else if (bits > 64)
+            len64 = LLVMBuildTrunc(b, len, i64, "len64");
+    }
+
+    // Unsigned comparison catches negative indices too.
+    LLVMValueRef oob = LLVMBuildICmp(
+        b,
+        LLVMIntUGE,
+        index64,
+        len64,
+        "oob"
+    );
+
+    LLVMBasicBlockRef fail_bb =
+        LLVMAppendBasicBlockInContext(lg->context, fn, "bounds.fail");
+
+    LLVMBasicBlockRef ok_bb =
+        LLVMAppendBasicBlockInContext(lg->context, fn, "bounds.ok");
+
+    LLVMBuildCondBr(b, oob, fail_bb, ok_bb);
+
+    // Failure block
+    LLVMPositionBuilderAtEnd(b, fail_bb);
+
+    LLVMTypeRef params[] = { i64, i64 };
+    LLVMTypeRef panic_ty =
+        LLVMFunctionType(LLVMVoidTypeInContext(lg->context), params, 2, 0);
+
+    LLVMValueRef panic =
+        LLVMGetNamedFunction(lg->module, "std.panic_bounds");
+
+    if (!panic)
+        panic = LLVMAddFunction(lg->module, "std.panic_bounds", panic_ty);
+
+    LLVMValueRef args[] = { index64, len64 };
+
+    LLVMBuildCall2(b, panic_ty, panic, args, 2, "");
+    LLVMBuildUnreachable(b);
+
+    // Continue in success block
+    LLVMPositionBuilderAtEnd(b, ok_bb);
 }
 
 LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
@@ -577,11 +632,38 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
     elem_type = get_llvm_type(lg, expr.left->type->Pointer.base);
     break;
   case TYPE_ARRAY:
-
     base =  generate_lvalue(lg, expr.left);
     elem_type = get_llvm_type(lg, expr.left->type->Array.element);
     if (!expr.left->type->Array.runtime_sized)
       len = LLVMConstInt(lg->i64, expr.left->type->Array.length, 0);
+    break;
+  case TYPE_SLICE:
+    // TODO we want to set the base to the ptr of the slice struct
+    LLVMValueRef slice = generate_lvalue(lg, expr.left);
+    LLVMTypeRef slice_type = get_llvm_type(lg, expr.left->type);
+    LLVMValueRef data_ptr = LLVMBuildStructGEP2(
+        lg->builder,
+        slice_type,
+        slice,
+        0,
+        "data_ptr"
+    );
+    // Load actual data pointer
+    base = LLVMBuildLoad2(
+        lg->builder,
+        LLVMPointerType(
+            get_llvm_type(lg, expr.left->type->Slice.element), 0
+        ),
+        data_ptr,
+        "data"
+    );
+
+    len = LLVMBuildStructGEP2(lg->builder, slice_type, slice, 1, "slice_len");
+
+
+    elem_type = get_llvm_type(lg, expr.left->type->Slice.element);
+    /* if (!expr.left->type->Array.runtime_sized) */
+    /*   len = LLVMConstInt(lg->i64, expr.left->type->Array.length, 0); */
     break;
   case TYPE_STRING:
     LLVMValueRef str = create_stmt(lg, expr.left);
@@ -599,7 +681,7 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
   // TODO make a runtime dynamic array
   if (len) {
         // 1. Compile-time check for constant indices
-    if (LLVMIsAConstantInt(index)) {
+    if (LLVMIsAConstantInt(index) && expr.left->type->kind == TYPE_ARRAY) {
       long long i = LLVMConstIntGetSExtValue(index);
       if (i < 0 || i >= (long long)(expr.left->type->Array.length)) {
         log_span(expr.left->span,
@@ -609,7 +691,8 @@ LLVMValueRef create_index_expr(LLVMGenerator *lg, IndexExpr expr) {
       }
     } else {
       // 2. Runtime check for everything else
-      emit_bounds_check(lg, index, expr.left->type->Array.length);
+      LLVMValueRef loaded_len = LLVMBuildLoad2(lg->builder, lg->i64, len, "loaded_len");
+      emit_bounds_check(lg, index, loaded_len);
     }
   }
 
@@ -639,10 +722,10 @@ LLVMValueRef create_unary_expr(LLVMGenerator *lg, UnaryExpr expr) {
         assert(0);
     }
 }
-
+// TODO fix so len of the slice is fgenerated for member access
 LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
   assert(expr != NULL);
-
+  
   switch(expr->kind) {
   case AST_MEMBER: return create_member_access(lg, expr->value.member_expr);
   case AST_IDENTIFER:{
@@ -653,13 +736,6 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
     LLVMValueRef ptr = shget(lg->values, name);
 
 
-    /* printf("LVALUE TYPE: %s\n", type_kind_name(expr->type->kind)); */
-    /*
-    /* if (expr->type != NULL && expr->type->kind == TYPE_STRING) { */
-    /*   LLVMValueRef ptr = get_string_data(lg, expr); */
-    /*   return ptr; */
-    /* } */
-    
     assert(ptr != NULL);
     return ptr;
   }
@@ -940,15 +1016,209 @@ LLVMValueRef create_cast(LLVMGenerator *lg, CastExpr cast) {
   return value;
 }
 
-LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
+LLVMValueRef create_sizeof(LLVMGenerator *lg, Type* type) {
 
-  LLVMTypeRef type = get_llvm_type(lg, expr.type);
+  LLVMTypeRef ltype = get_llvm_type(lg, type);
 
-  LLVMValueRef size = LLVMSizeOf(type);
+  LLVMValueRef size = LLVMSizeOf(ltype);
   // FIXME use u64
   size = LLVMBuildIntCast2(lg->builder, size, lg->i64, 0, "sizeof");
   return size;
 }
+
+LLVMValueRef create_del(LLVMGenerator *lg, Ast *ptr) {
+  assert(ptr->type->kind == TYPE_POINTER);
+  Type *arg_type = ptr->type->Pointer.base;
+
+
+    LLVMValueRef arr = generate_lvalue(lg, ptr);
+  LLVMValueRef args[] = { arr, };
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+  };
+  LLVMTypeRef del_type =
+    LLVMFunctionType(lg->i64, param_types, 1, 0);
+
+  LLVMValueRef del_func = NULL;
+  int l = 32;
+  char fun_name[l];
+  switch (arg_type->kind) {
+  case TYPE_ARRAY:
+    if (!arg_type->Array.runtime_sized)
+      assert(0 && "Ermm what the sigma?");
+  case TYPE_SLICE:
+    snprintf(fun_name, l, "__slice_del");
+    break;
+  case TYPE_STRING:
+    assert(0 && "Ermm what the sigma?");
+    break;
+  default:
+    log_span(ptr->span,
+             "error: type can't do len operation on '%s' \n",
+             type_kind_name(arg_type->kind)
+            );
+    assert(0);
+  }
+
+  del_func = LLVMGetNamedFunction(lg->module, fun_name);
+
+  if (!del_func) {
+    del_func = LLVMAddFunction(lg->module, fun_name, del_type);
+  }
+
+  return LLVMBuildCall2(lg->builder, del_type, del_func, args, 1, "");
+
+
+}
+
+LLVMValueRef create_len(LLVMGenerator *lg, Ast *arg) {
+  assert(arg->type->kind != TYPE_POINTER);
+  Type *arg_type = arg->type;
+
+  LLVMValueRef arr = generate_lvalue(lg, arg);
+  LLVMValueRef args[] = { arr, };
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+  };
+
+  LLVMTypeRef len_type = LLVMFunctionType(lg->i64, param_types, 1, 0);
+  LLVMValueRef len_func = NULL;
+  int l = 32;
+  char fun_name[l];
+  switch (arg_type->kind) {
+  case TYPE_ARRAY:
+    if (!arg_type->Array.runtime_sized)
+      return LLVMConstInt(lg->i64, arg_type->Array.length, 0);
+  case TYPE_SLICE:
+    snprintf(fun_name, l, "__slice_len");
+    break;
+  case TYPE_STRING:
+    snprintf(fun_name, l, "__str_len");
+    break;
+  default:
+    log_span(arg->span,
+             "error: type can't do len operation on '%s' \n",
+             type_kind_name(arg_type->kind)
+            );
+    assert(0);
+  }
+
+  len_func = LLVMGetNamedFunction(lg->module, fun_name);
+
+  if (!len_func) {
+    len_func = LLVMAddFunction(lg->module, fun_name, len_type);
+  }
+
+  return LLVMBuildCall2(lg->builder, len_type, len_func, args, 1, "");
+}
+
+LLVMValueRef create_append(LLVMGenerator *lg, Ast **parameters) {
+
+  Ast *slice_ast = parameters[0];
+  Ast *append_arg = parameters[1];
+
+  LLVMValueRef value = create_stmt(lg, append_arg);
+
+
+  LLVMTypeRef type = LLVMTypeOf(value);
+  LLVMValueRef ptr = LLVMBuildAlloca(lg->builder, type, "value_to_append");
+
+  LLVMBuildStore(lg->builder, value, ptr);
+ 
+
+  LLVMValueRef arr = generate_lvalue(lg, slice_ast);
+
+  LLVMValueRef args[] = {arr, ptr};
+
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0)
+  };
+
+  LLVMTypeRef append_type = LLVMFunctionType(
+                                             LLVMVoidTypeInContext(lg->context),
+                                             param_types,
+                                             2,
+                                             0
+                                            );
+
+  LLVMValueRef append_func =
+    LLVMGetNamedFunction(lg->module, "append");
+
+  if (!append_func) {
+    append_func =
+      LLVMAddFunction(lg->module, "append", append_type);
+  }
+
+  LLVMBuildCall2(
+                 lg->builder,
+                 append_type,
+                 append_func,
+                 args,
+                 2,
+                 ""
+                );
+
+  return NULL;
+}
+
+ 
+LLVMValueRef create_pop(LLVMGenerator *lg, Ast *ptr) {
+
+  LLVMValueRef arr = generate_lvalue(lg, ptr);
+  
+  LLVMTypeRef element_type = get_llvm_type(lg, ptr->type->Pointer.base->Slice.element);
+  LLVMValueRef result = LLVMBuildAlloca(lg->builder, element_type, "result");
+
+  LLVMValueRef args[] = {arr, result};
+  LLVMTypeRef param_types[] = {
+    LLVMPointerType(LLVMInt8TypeInContext(lg->context), 0),
+    LLVMPointerType(element_type, 0)
+  };
+
+
+  // get_llvm_type(lg, element_type)
+  LLVMTypeRef pop_type =
+    LLVMFunctionType(lg->i32,
+                     param_types,
+                     2,
+                     0);
+
+  LLVMValueRef pop_func =
+    LLVMGetNamedFunction(lg->module, "__slice_pop");
+
+  if (!pop_func) {
+    pop_func =
+      LLVMAddFunction(lg->module, "__slice_pop", pop_type);
+  }
+
+
+  LLVMBuildCall2(lg->builder, pop_type, pop_func, args, 2, "poped_success");
+   
+  // TODO: Check success and panic if the slice was empty.
+
+  return LLVMBuildLoad2(lg->builder,
+                        element_type,
+                        result,
+                        "pop_result");
+}
+
+LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
+  switch(expr.kind) {
+  case BUILTIN_DEL:
+    return create_del(lg, expr.parameters[0]);
+  case BUILTIN_APPEND:
+    return create_append(lg, expr.parameters);
+  case BUILTIN_LEN:
+    return create_len(lg, expr.parameters[0]);
+  case BUILTIN_POP:
+    return create_pop(lg, expr.parameters[0]);
+  case BUILTIN_SIZEOF:
+    return create_sizeof(lg, expr.parameters[0]->type);
+  }
+  assert(0);
+}
+
 
 
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type) {
@@ -976,7 +1246,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
-  case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr);
+  /* case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr); */
+  /* case AST_APPEND           : return create_append(lg, stmt->value.append_expr); */
+  case AST_BUILTINCALL      : return create_builtincall(lg, stmt->value.builtincall_expr);
+    //case AST_DEL              : return create_del(lg, stmt->value.len_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);
@@ -997,6 +1270,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     }
   case AST_INDEX:
   case AST_MEMBER:
+    assert(stmt->type != NULL);
     if (stmt->value.member_expr.left->type->kind == TYPE_ARRAY &&
         !stmt->value.member_expr.left->type->Array.runtime_sized &&
         strcmp(stmt->value.member_expr.member, "len") == 0) {
@@ -1004,7 +1278,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
                           stmt->value.member_expr.left->type->Array.length,
                           0);
     }
-
+    //assert(stmt->type != NULL);
     return LLVMBuildLoad2(lg->builder,
                           get_llvm_type(lg, stmt->type),
                           generate_lvalue(lg, stmt),
@@ -1045,10 +1319,14 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
 
     LLVMTypeRef type = get_llvm_type(lg, stmt->type);
     LLVMValueRef var = NULL;
-    
-    if (stmt->type->kind == TYPE_ARRAY) {
+
+    if (stmt->type->kind == TYPE_SLICE) {
+      var = LLVMBuildAlloca(lg->builder, type, "slice");
+      var = init_slice(lg, stmt, var);
+    } else if (stmt->type->kind == TYPE_ARRAY) {
       assert(stmt->value.variable_decl.type->value.array_type.size != NULL);
       print_ast(stmt->value.variable_decl.type->value.array_type.size, 0);
+
       LLVMValueRef size = create_stmt(lg, stmt->value.variable_decl.type->value.array_type.size);
       var = LLVMBuildArrayAlloca(lg->builder,
                                  get_llvm_type(lg, stmt->type->Array.element),
@@ -1058,7 +1336,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
        var = LLVMBuildAlloca(lg->builder, type, name);
     }
 
-    if(stmt->value.variable_decl.left->kind == AST_IDENTIFER){
+    if (stmt->value.variable_decl.left->kind == AST_IDENTIFER) {
       save_type(lg, name, type);
       shput(lg->values, name, var);
     } else {assert(0);};
@@ -1086,6 +1364,11 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
             LLVMValueRef initlizer = create_stmt(lg, decl.members[i]->value.variable_decl.initlizer);
             LLVMValueRef field_ptr = LLVMBuildStructGEP2(lg->builder, type, var, i, "id.param.ptr");
             LLVMBuildStore(lg->builder, initlizer, field_ptr);
+          } else if (decl.members[i]->type->kind == TYPE_SLICE) {
+            // if it is a slice we need to initlize it, allocate memory, set cap and length
+            LLVMValueRef field_ptr =
+                LLVMBuildStructGEP2(lg->builder, type, var, i, "id.param.ptr");
+             init_slice(lg, decl.members[i], field_ptr);
           }
         }
       }
@@ -1094,6 +1377,7 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
     return var;
   }
   default:
+    print_ast(stmt,0);
     assert(0);
   }
   return NULL;
@@ -1203,18 +1487,17 @@ LLVMTypeRef create_struct_decl(LLVMGenerator *lg, StructDecl decl) {
   struct StructType struct_type = {0};
   struct_type.name = decl.name;
   struct_type.members = NULL;
+  // TODO create initlization
   for (int i = 0; i < arrlen(decl.members); i++) {
     Member m = {0};
 
     if (decl.members[i]->value.variable_decl.initlizer != NULL) {
       print_ast(decl.members[i]->value.variable_decl.initlizer, 0);
-      //assert(0);
-
     }
-
 
     m.name = strdup(decl.members[i]->value.variable_decl.left->value.identifer_expr.value);
     m.type = decl.members[i]->type;
+
     arrput(struct_type.members, m);
   }
 
@@ -1312,6 +1595,74 @@ LLVMTypeRef get_string_type(LLVMGenerator *lg) {
   return create_struct_decl_type(lg, struc);
 }
 
+LLVMTypeRef get_slice_type(LLVMGenerator *lg, Type *type) {
+  
+  struct StructType struc = {0};
+  struc.name = "__slice_struct__";
+  struc.members = NULL;
+  
+  Member data = {0};
+  data.name = strdup("data");
+  data.type = malloc(sizeof(Type));
+  data.type->kind = TYPE_POINTER;
+  data.type->Pointer.base = type->Slice.element;
+
+  //data.type = type->Slice.element;
+  
+  Member len = {0};
+  len.name = strdup("len");
+  len.type = malloc(sizeof(Type));
+  len.type->kind = TYPE_I64;
+
+  // TODO add a type parameter?
+
+  Member cap = {0};
+  cap.name = strdup("cap");
+  cap.type = malloc(sizeof(Type));
+  cap.type->kind = TYPE_I64;
+
+  Member element_size = {0};
+  element_size.name = strdup("element_size");
+  element_size.type = malloc(sizeof(Type));
+  element_size.type->kind = TYPE_I64;
+
+
+  arrput(struc.members, data);
+  arrput(struc.members, len);
+  arrput(struc.members, cap);
+  arrput(struc.members, element_size);
+
+
+  return create_struct_decl_type(lg, struc);
+}
+
+LLVMTypeRef get_slice_or_create(LLVMGenerator *lg, Type *type) {
+  char key[256];
+
+  TypeKind otype = TYPE_VOID;
+
+  switch (type->kind) {
+  case TYPE_POINTER: otype = type->Pointer.base->kind; break;
+  case TYPE_ARRAY: otype = type->Array.element->kind; break;
+  case TYPE_SLICE: otype = type->Slice.element->kind; break;
+  default:
+    assert(0);
+  }
+  snprintf(key, 256, "%s_%s", type_kind_name(type->kind),
+           type_kind_name(otype));
+
+  LLVMTypeRef slice_type = get_type(lg, key);
+
+  if (slice_type == 0) {
+    slice_type = get_slice_type(lg, type);
+    //assert(0);
+    save_type(lg, key, slice_type);
+  }
+
+  return slice_type;
+}
+
+
 char *gen_package(Package *package, SymbolTable *root) {
   LLVMContextRef context = LLVMContextCreate();
 
@@ -1340,7 +1691,9 @@ char *gen_package(Package *package, SymbolTable *root) {
   lg.f32 = LLVMFloatTypeInContext(context);
   lg.f64 = LLVMDoubleTypeInContext(context);
   lg.string = get_string_type(&lg);
-
+  
+  lg.slices = NULL;
+  
   lg.types = NULL;
   lg.values = NULL;
 

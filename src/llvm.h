@@ -38,6 +38,8 @@ typedef struct {
 
   LLVMTypeRef string;
 
+  LLVMTypeEntry *slices;
+
   LLVMTypeEntry *types;
   LLVMValueEntry *values;
 

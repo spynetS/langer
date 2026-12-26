@@ -90,12 +90,21 @@ Type *convert_type(TypeResolver *resolver, Ast* atype) {
     assert(sym->type != NULL);
     return sym->type;
     break;
+  case AST_TYPE_SLICE:
+    if (resolver == NULL)
+      return new_type(TYPE_RESOLVING);
+    //resolve_type(resolver, atype->value.slice_type);
+    type->kind = TYPE_SLICE;
+    type->Slice.element =
+        resolve_type(resolver, atype->value.slice_type.element_type);
+    break;
   case AST_TYPE_ARRAY:
     if (resolver == NULL)
       return new_type(TYPE_RESOLVING);
 
     // we want to resolve the sizes type aswell
     // this is beacuse we will use the ast node later
+    // huhh?
     resolve_type(resolver, atype->value.array_type.size);
     type->kind = TYPE_ARRAY;
     type->Array.element = resolve_type(resolver, atype->value.array_type.element_type);
@@ -306,9 +315,18 @@ Type *resolve_member(TypeResolver *resolver, Ast *node) {
     }
   }
 
-  if (left_type->kind == TYPE_ARRAY && strcmp(expr.member, "len") == 0) {
-    return new_type(TYPE_I64);      
+  if ((left_type->kind == TYPE_ARRAY || left_type->kind == TYPE_SLICE)) {
+    if (strcmp(expr.member, "len") == 0) {
+      return new_type(TYPE_I64);
+    }
+    log_span(node->span,
+             "error: cannot access member '%s' on array or slice (only .len) type\n",
+             expr.member);
+    assert(0);
   }
+
+
+  // TODO check if parameters exsits and their types?
 
 
   if (left_type->kind == TYPE_POINTER) {
@@ -626,6 +644,7 @@ Type *resolve_binary(TypeResolver *resolver, Ast *node) {
 
   return type;
 }
+
 Type *resolve_identifer(TypeResolver *resolver, Ast *node) {
   assert(node->kind == AST_IDENTIFER);
   Symbol *sym = symbol_lookup(resolver->scope, node->value.identifer_expr.value);
@@ -667,6 +686,9 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
   case TYPE_ARRAY:
     assert(lt->Array.element != NULL);
     return lt->Array.element;
+  case TYPE_SLICE:
+    assert(lt->Slice.element != NULL);
+    return lt->Slice.element;
   case TYPE_STRUCT:
     assert(0 && "STRUCT");
   case TYPE_STRING:
@@ -678,11 +700,59 @@ Type *resolve_index(TypeResolver *resolver, Ast *node) {
   assert(0);
 }
 
-Type *resolve_sizeof(TypeResolver *resolver, Ast *node) {
-  assert(node->kind == AST_SIZEOF);
-  node->value.sizeof_expr.type = resolve_type(resolver, node->value.sizeof_expr.expression);
+Type *resolve_builtincall(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_BUILTINCALL);
+  BuiltinCallExpr expr = node->value.builtincall_expr;
+
+  switch(expr.kind) {
+  case BUILTIN_APPEND:{
+    Type *type = resolve_type(resolver, expr.parameters[0]);
+    
+    if (type->kind != TYPE_POINTER) {
+      log_span(expr.parameters[0]->span, "error: append argument need to be a adress. Try '&arr'\n");
+      assert(0);
+    } else if (type->Pointer.base->kind != TYPE_SLICE){
+      log_span(expr.parameters[0]->span, "error: append can only be used on slices. (arr: []int) not (arr: [10]int)\n");
+      assert(0);
+    }
+    assert(arrlen(expr.parameters) > 1);
+    Type *type2 = resolve_type(resolver, expr.parameters[1]);
+    if(type->Pointer.base->Slice.element->kind != type2->kind) {
+      log_span(expr.parameters[0]->span, "error: append value '%s' doesn't match slice element type '%s'\n",
+               type_kind_name(type2->kind), type_kind_name(type->Pointer.base->Slice.element->kind));
+    }
+
+    return new_type(TYPE_VOID); // U64?
+  }
+  case BUILTIN_POP: {
+    Type *type = resolve_type(resolver, expr.parameters[0]);
+    
+    if (type->kind != TYPE_POINTER) {
+      log_span(expr.parameters[0]->span, "error: append argument need to be a adress. Try '&arr'\n");
+      assert(0);
+    } else if (type->Pointer.base->kind != TYPE_SLICE){
+      log_span(expr.parameters[0]->span, "error: append can only be used on slices. (arr: []int) not (arr: [10]int)\n");
+      assert(0);
+    }
+
+    return type->Pointer.base->Slice.element;
+  }
+  case BUILTIN_LEN:
+  case BUILTIN_SIZEOF:
+    expr.parameters[0]->type = resolve_type(resolver, expr.parameters[0]);
+    return new_type(TYPE_I64);
+    break;
+  case BUILTIN_DEL:
+    Type *type = resolve_type(resolver, expr.parameters[0]);
+    if (type->kind != TYPE_POINTER) {
+      log_span(expr.parameters[0]->span, "error: len argument need to be a adress. Try '&arr'\n");
+      assert(0);
+    }
+    return new_type(TYPE_VOID);
+  default:
+    assert(0);
+  }
   
-  return new_type(TYPE_I64); // FIXME U64
 }
 
 Type *resolve_cast(TypeResolver *resolver, Ast *node) {  
@@ -757,7 +827,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
     break;
   case AST_INDEX: type = resolve_index(resolver, node); break;
   case AST_CAST: type = resolve_cast(resolver, node); break;
-  case AST_SIZEOF: type = resolve_sizeof(resolver, node); break;
+  case AST_BUILTINCALL: type = resolve_builtincall(resolver, node); break;
   case AST_COMPOUND_LITERAL: assert(0);
   case AST_IF:
     resolve_type(resolver, node->value.if_stmt.condition);
@@ -783,10 +853,11 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
   case AST_TYPE_U32:
   case AST_TYPE_U64:
   case AST_TYPE_F32:
-  case AST_TYPE_F64: return convert_type(resolver, node);
-  case AST_TYPE_NAME: return convert_type(resolver, node);
-  case AST_TYPE_POINTER: return convert_type(resolver, node);
-  case AST_TYPE_ARRAY: return convert_type(resolver, node);
+  case AST_TYPE_F64:
+  case AST_TYPE_NAME:
+  case AST_TYPE_POINTER:
+  case AST_TYPE_ARRAY:
+  case AST_TYPE_SLICE:
   case AST_TYPE_STRING: return convert_type(resolver, node);
 
   case AST_BLOCK: resolve_block(resolver, node, NULL); return new_type(TYPE_RESOLVING);
@@ -799,7 +870,6 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
     assert(0);
   }
   if (type == NULL) return NULL;
-
   debug_log("SETTING TYPE %s\n", type_kind_name(type->kind));
   // setting the type in the ast
   node->type = type;

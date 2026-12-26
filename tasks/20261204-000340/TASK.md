@@ -20,3 +20,16 @@ func main(): int {
   return 0;
 }
 ```
+
+- [x] append
+- [ ] insert
+- [ ] pop
+- [ ] remove
+- [ ] resize (set the size of the slice)
+
+  ```go
+  arr: []int;
+  resize(&arr, 100);
+  arr[99] = 99;
+  ```
+- [x] len

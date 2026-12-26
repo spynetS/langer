@@ -50,11 +50,13 @@ typedef enum {
   AST_DECL,
   AST_CALL,
   AST_MEMBER,
-  AST_INDEX,
-  AST_CAST,
-  AST_SIZEOF,
+  AST_INDEX,  
   AST_COMPOUND_LITERAL,
-  
+
+  AST_CAST,
+  AST_BUILTINCALL,
+
+
   // Types
   AST_TYPE_VOID,
   AST_TYPE_BOOL,
@@ -75,6 +77,7 @@ typedef enum {
   AST_TYPE_NAME,
   AST_TYPE_POINTER,
   AST_TYPE_ARRAY,
+  AST_TYPE_SLICE,
 
 } AstKind;
 
@@ -116,8 +119,6 @@ typedef struct {
   Ast *expression;
   Type *type;
 } SizeOfExpr;
-
-
 
 typedef struct {
   String value;
@@ -231,11 +232,31 @@ typedef struct {
   Ast **imports;// stb array
 } Package;
 
+typedef struct  {
+  Ast *element_type;
+} SliceType;
 
 typedef struct  {
   Ast *element_type;
   Ast *size;
 } ArrayType;
+
+typedef enum {
+  BUILTIN_LEN,
+  BUILTIN_DEL,
+  BUILTIN_SIZEOF,
+  BUILTIN_POP,
+  BUILTIN_APPEND,
+}  BuiltinKind;
+
+typedef struct  {
+  //Ast *identifer; // append
+  //const char *identifier; // append
+  BuiltinKind kind;
+  Ast **parameters; // &arr, 10
+} BuiltinCallExpr;
+
+
 
 typedef struct Ast {
   AstKind kind;
@@ -257,8 +278,10 @@ typedef struct Ast {
     MemberAccessExpr member_expr;
     UnaryExpr unary_expr;
     IndexExpr index_expr;
+
     CastExpr cast_expr;
-    SizeOfExpr sizeof_expr;
+
+    BuiltinCallExpr builtincall_expr;
 
     ReturnStmt return_stmt;
     PackageStmt package_stmt;
@@ -274,6 +297,8 @@ typedef struct Ast {
     PointerType pointer_type;
     NamedType named_type;
     ArrayType array_type;
+    SliceType slice_type;
+    
 
   } value;
 

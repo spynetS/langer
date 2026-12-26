@@ -5,9 +5,60 @@ This is helper functions for the runtime
   
 #include "./runtime.h"
 
+#include <assert.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
 
+#include <stdio.h>
+
+// usigned int?
+int64_t __slice_len(Slice *slice) {
+  return slice->len;
+}
+
+int32_t __slice_pop(Slice *slice, void *out) {
+    if (slice->len == 0) {
+        return -1;
+    }
+
+    slice->len--;
+
+    memcpy(
+        out,
+        (char *)slice->data + slice->len * slice->element_size,
+        slice->element_size
+    );
+
+    return 0;
+}
+
+void __slice_del(Slice *slice) {
+  slice->cap = 0;
+  slice->len = 0;
+  
+  if(slice->data != NULL)
+    free(slice->data);
+  slice->data = NULL;
+}
+void append(Slice *slice, const void *value) {
+    if (slice->len >= slice->cap) {
+        slice->cap = slice->cap == 0 ? 8 : slice->cap * 2;
+        slice->data = realloc(
+            slice->data,
+            slice->cap * slice->element_size
+        );
+    }
+
+    memcpy(
+        (char *)slice->data + slice->len * slice->element_size,
+        value,
+        slice->element_size
+    );
+
+    slice->len++;
+}
 
 int32_t __str_eq(const char *a, int64_t alen, const char *b, int64_t blen) {
   return alen == blen && memcmp(a, b, alen) == 0;

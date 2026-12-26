@@ -15,6 +15,7 @@ typedef enum {
 
   TYPE_POINTER,
   TYPE_ARRAY,
+  TYPE_SLICE,
   TYPE_FUNCTION,
 
   TYPE_STRUCT,
@@ -42,6 +43,10 @@ struct Type {
 
     struct {
       Type *element;
+    } Slice;
+
+    struct {
+      Type *element;
       long long length;
       int runtime_sized;
     } Array;
@@ -61,5 +66,6 @@ struct Type {
   };
 };
 
+Type *new_type(TypeKind kind);
 
 #endif

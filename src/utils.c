@@ -28,8 +28,6 @@ const char *token_kind_to_string(TokenKind kind)
   case TOKEN_UNION:   return "TOKEN_UNION";
 
   case TOKEN_CAST:    return "TOKEN_CAST";
-  case TOKEN_SIZEOF:   return "TOKEN_SIZEOF";
-
 
   case TOKEN_FOR:     return "TOKEN_FOR";
   case TOKEN_WHILE:   return "TOKEN_WHILE";
@@ -43,11 +41,16 @@ const char *token_kind_to_string(TokenKind kind)
   case TOKEN_I16:     return "TOKEN_I16";
   case TOKEN_I32:     return "TOKEN_I32";
   case TOKEN_I64:     return "TOKEN_I64";
+  case TOKEN_U8:      return "TOKEN_U8";
+  case TOKEN_U16:     return "TOKEN_U16";
+  case TOKEN_U32:     return "TOKEN_U32";
+  case TOKEN_U64:     return "TOKEN_U64";
   case TOKEN_F32:     return "TOKEN_F32";
   case TOKEN_F64:     return "TOKEN_F64";
 
     // Identifiers
   case TOKEN_IDENTIFER: return "TOKEN_IDENTIFER";
+  case TOKEN_STRING: return "TOKEN_STRING";
 
     // Literals
   case TOKEN_INTEGER_LITERAL: return "TOKEN_INTEGER_LITERAL";
@@ -150,6 +153,7 @@ const char *ast_kind_to_string(AstKind kind) {
   case AST_TYPE_STRING:      return "TYPE_STRING";
   case AST_TYPE_NAME:        return "TYPE_NAME";
   case AST_TYPE_POINTER:     return "TYPE_POINTER";
+  case AST_TYPE_SLICE:       return "TYPE_SLICE";
   case AST_TYPE_ARRAY:       return "TYPE_ARRAY";
 
   default:
@@ -170,6 +174,7 @@ const char *type_kind_name(TypeKind kind)
   case TYPE_F64:   return "f64";
 
   case TYPE_POINTER:  return "pointer";
+  case TYPE_SLICE:    return "slice";
   case TYPE_ARRAY:    return "array";
   case TYPE_FUNCTION: return "function";
   case TYPE_STRUCT:   return "struct";
@@ -209,7 +214,6 @@ char *get_line(SourcePos pos) {
 
   char *line = NULL;
   size_t capacity = 256*2;
-  ssize_t length;
 
   for (int i = 1; i <= pos.line; i++) {
     if (getline(&line, &capacity, file) == -1) {
