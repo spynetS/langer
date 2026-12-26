@@ -742,7 +742,6 @@ LLVMValueRef generate_lvalue(LLVMGenerator *lg, Ast *expr) {
     /*   LLVMValueRef ptr = get_string_data(lg, expr); */
     /*   return ptr; */
     /* } */
-    
     assert(ptr != NULL);
     return ptr;
   }
@@ -1023,11 +1022,11 @@ LLVMValueRef create_cast(LLVMGenerator *lg, CastExpr cast) {
   return value;
 }
 
-LLVMValueRef create_sizeof(LLVMGenerator *lg, SizeOfExpr expr) {
+LLVMValueRef create_sizeof(LLVMGenerator *lg, Type* type) {
 
-  LLVMTypeRef type = get_llvm_type(lg, expr.type);
+  LLVMTypeRef ltype = get_llvm_type(lg, type);
 
-  LLVMValueRef size = LLVMSizeOf(type);
+  LLVMValueRef size = LLVMSizeOf(ltype);
   // FIXME use u64
   size = LLVMBuildIntCast2(lg->builder, size, lg->i64, 0, "sizeof");
   return size;
@@ -1079,8 +1078,8 @@ LLVMValueRef create_del(LLVMGenerator *lg, Ast *ptr) {
 }
 
 LLVMValueRef create_len(LLVMGenerator *lg, Ast *arg) {
-  assert(arg->type->kind == TYPE_POINTER);
-  Type *arg_type = arg->type->Pointer.base;
+  assert(arg->type->kind != TYPE_POINTER);
+  Type *arg_type = arg->type;
 
   LLVMValueRef arr = generate_lvalue(lg, arg);
   LLVMValueRef args[] = { arr, };
@@ -1181,7 +1180,10 @@ LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
     return create_append(lg, expr.parameters);
   case BUILTIN_LEN:
     return create_len(lg, expr.parameters[0]);
+  case BUILTIN_SIZEOF:
+    return create_sizeof(lg, expr.parameters[0]->type);
   }
+  assert(0);
 }
 
 

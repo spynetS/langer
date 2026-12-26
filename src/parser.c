@@ -419,14 +419,12 @@ Ast *parse_identifier(Parser *p, Token identifier) {
     arrput(expr.parameters, parse_or(p));
     parser_expect(p, TOKEN_RPAR);
   }
-  /* if(strcmp(value, "sizeof") == 0 && parser_is(p, TOKEN_LPAR)) { */
-  /*   Ast *expr = parse_or(p); // OR? */
-  /*   parser_expect(p, TOKEN_RPAR); */
-
-  /*   ast = new_ast(AST_SIZEOF, span_combine(identifier.span, expr->span)); */
-  /*   ast->value.sizeof_expr.expression = expr; */
-  /*   return ast; */
-  /* } */
+  else if(strcmp(value, "sizeof") == 0 && parser_is(p, TOKEN_LPAR)) {
+    expr.kind = BUILTIN_SIZEOF;
+    // TODO make so we can parse types
+    arrput(expr.parameters, parse_or(p));
+    parser_expect(p, TOKEN_RPAR);
+  }
   else {
     // of no special identifier found 
     Ast *ast = new_ast(AST_IDENTIFER, identifier.span);

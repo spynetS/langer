@@ -724,19 +724,18 @@ Type *resolve_builtincall(TypeResolver *resolver, Ast *node) {
 
     return new_type(TYPE_VOID); // U64?
   }
+  case BUILTIN_LEN:
+  case BUILTIN_SIZEOF:
+    expr.parameters[0]->type = resolve_type(resolver, expr.parameters[0]);
+    return new_type(TYPE_I64);
+    break;
   case BUILTIN_DEL:
-  case BUILTIN_LEN:{
-    /* print_ast(expr.parameters[0], 0); */
-    /* assert(0); */
     Type *type = resolve_type(resolver, expr.parameters[0]);
     if (type->kind != TYPE_POINTER) {
       log_span(expr.parameters[0]->span, "error: len argument need to be a adress. Try '&arr'\n");
       assert(0);
     }
-    return new_type(TYPE_I64); // U64?
-  }
-
-    
+    return new_type(TYPE_VOID);
   default:
     assert(0);
   }

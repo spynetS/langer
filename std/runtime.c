@@ -17,6 +17,28 @@ int64_t __slice_len(Slice *slice) {
   return slice->len;
 }
 
+void *slice_pop(Slice *slice) {
+    if (slice->len == 0) {
+        return NULL;
+    }
+
+    void *value = malloc(slice->element_size);
+
+    if (value == NULL) {
+        return NULL;
+    }
+
+    memcpy(
+        value,
+        (char *)slice->data + (slice->len - 1) * slice->element_size,
+        slice->element_size
+    );
+
+    slice->len--;
+
+    return value;
+}
+
 void __slice_del(Slice *slice) {
   slice->cap = 0;
   slice->len = 0;

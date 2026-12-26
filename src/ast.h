@@ -244,6 +244,7 @@ typedef struct  {
 typedef enum {
   BUILTIN_LEN,
   BUILTIN_DEL,
+  BUILTIN_SIZEOF,
   BUILTIN_APPEND,
 }  BuiltinKind;
 
@@ -278,10 +279,6 @@ typedef struct Ast {
     IndexExpr index_expr;
 
     CastExpr cast_expr;
-    /* SizeOfExpr sizeof_expr; */
-    /* AppendExpr append_expr; */
-    /* LenExpr len_expr; */
-    /* DelExpr del_expr; */
 
     BuiltinCallExpr builtincall_expr;
 
