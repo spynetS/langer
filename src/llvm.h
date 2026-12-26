@@ -42,6 +42,7 @@ typedef struct {
 
   LLVMTypeEntry *types;
   LLVMValueEntry *values;
+  LLVMValueEntry **value_stack;
 
   SymbolTable *sroot;    // root
   SymbolTable *scurrent; // current we create

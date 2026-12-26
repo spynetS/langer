@@ -142,8 +142,31 @@ MU_TEST(test_codegen_unsigned_int_to_float) {
   free(ir);
 }
 
+/* A declaration inside a while body must resolve and generate code in its
+   own block scope. */
+MU_TEST(test_codegen_while_block_local) {
+  char *ir = compile_to_ir(
+    "package while_block_codegen;\n"
+    "func main(): i32 {\n"
+    "  i := 0;\n"
+    "  total := 0;\n"
+    "  while i < 3 {\n"
+    "    step := 2;\n"
+    "    total += step;\n"
+    "    i += 1;\n"
+    "  }\n"
+    "  return total;\n"
+    "}\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "while.body") != NULL);
+  mu_check(strstr(ir, "%step") != NULL);
+  free(ir);
+}
+
 MU_TEST_SUITE(test_suite_llvm) {
   MU_RUN_TEST(test_codegen_signed_division);
+  MU_RUN_TEST(test_codegen_while_block_local);
 
   /* Pending until unsigned types are represented and lowered. Referenced
      so they keep being compiled while they are disabled. */

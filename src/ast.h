@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 
+struct symbol_table;
+
 typedef struct Ast Ast;
 
 typedef enum {
@@ -210,6 +212,7 @@ typedef struct {
 
 typedef struct {
   Ast **stmts;
+  struct symbol_table *scope;
 } BlockStmt;
 
 typedef struct {

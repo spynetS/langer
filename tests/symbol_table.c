@@ -566,6 +566,145 @@ MU_TEST(test_sym_example_file) {
   mu_check(symbol_lookup(main->scope, "nextTerm")->type->kind == TYPE_F64);
 }
 
+MU_TEST(test_sym_while_block_scope) {
+  const char *src =
+    "package main;\n"
+    "func main(): void {\n"
+    "  i := 0;\n"
+    "  while i < 10 {\n"
+    "    age := 10;\n"
+    "    i += 1;\n"
+    "  }\n"
+    "}";
+
+  Package *package = get_package_str(src);
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.resolve_expr = false;
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main != NULL);
+  mu_check(symbol_lookup(main->scope, "age") == NULL);
+
+  Ast *body = package->declarations[0]->value.function_decl.body;
+  mu_check(body != NULL);
+  mu_check(body->kind == AST_BLOCK);
+  mu_check(body->value.block_stmt.scope == main->scope);
+  mu_check(arrlen(body->value.block_stmt.stmts) == 2);
+
+  Ast *while_stmt = body->value.block_stmt.stmts[1];
+  mu_check(while_stmt->kind == AST_WHILE);
+  Ast *while_block = while_stmt->value.while_stmt.block;
+  mu_check(while_block != NULL && while_block->kind == AST_BLOCK);
+
+  SymbolTable *while_scope = while_block->value.block_stmt.scope;
+  mu_check(while_scope != NULL);
+  mu_check(while_scope->parent == main->scope);
+
+  Symbol *age = symbol_lookup(while_scope, "age");
+  mu_check(age != NULL);
+  mu_check(age->kind == SYMBOL_VARIABLE);
+  mu_check(age->type != NULL);
+  mu_check(age->type->kind == TYPE_I32);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
+MU_TEST(test_sym_anonymous_blocks_do_not_collide) {
+  Package *package = get_package_str(
+    "package main;\n"
+    "func main(): void {\n"
+    "  {\n"
+    "    a := 1;\n"
+    "  }\n"
+    "  {\n"
+    "    b := 2;\n"
+    "  }\n"
+    "}");
+
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  Ast *body = package->declarations[0]->value.function_decl.body;
+  mu_check(arrlen(body->value.block_stmt.stmts) == 2);
+
+  Ast *first = body->value.block_stmt.stmts[0];
+  Ast *second = body->value.block_stmt.stmts[1];
+  mu_check(first->kind == AST_BLOCK);
+  mu_check(second->kind == AST_BLOCK);
+
+  SymbolTable *first_scope = first->value.block_stmt.scope;
+  SymbolTable *second_scope = second->value.block_stmt.scope;
+  mu_check(first_scope != NULL);
+  mu_check(second_scope != NULL);
+  mu_check(first_scope != second_scope);
+
+  mu_check(symbol_lookup(first_scope, "a") != NULL);
+  mu_check(symbol_lookup(first_scope, "b") == NULL);
+  mu_check(symbol_lookup(second_scope, "b") != NULL);
+  mu_check(symbol_lookup(second_scope, "a") == NULL);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
+MU_TEST(test_sym_if_else_block_scopes) {
+  Package *package = get_package_str(
+    "package main;\n"
+    "func main(x: bool): void {\n"
+    "  if x {\n"
+    "    a := 1;\n"
+    "  } else {\n"
+    "    b := 2;\n"
+    "  }\n"
+    "}");
+
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.resolve_expr = false;
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  Ast *body = package->declarations[0]->value.function_decl.body;
+  mu_check(arrlen(body->value.block_stmt.stmts) == 1);
+
+  Ast *if_stmt = body->value.block_stmt.stmts[0];
+  mu_check(if_stmt->kind == AST_IF);
+
+  Ast *if_body = if_stmt->value.if_stmt.body;
+  Ast *else_body = if_stmt->value.if_stmt.else_body;
+  mu_check(if_body != NULL && if_body->kind == AST_BLOCK);
+  mu_check(else_body != NULL && else_body->kind == AST_BLOCK);
+
+  SymbolTable *if_scope = if_body->value.block_stmt.scope;
+  SymbolTable *else_scope = else_body->value.block_stmt.scope;
+  mu_check(if_scope != NULL);
+  mu_check(else_scope != NULL);
+  mu_check(if_scope != else_scope);
+  mu_check(symbol_lookup(if_scope, "a") != NULL);
+  mu_check(symbol_lookup(if_scope, "b") == NULL);
+  mu_check(symbol_lookup(else_scope, "b") != NULL);
+  mu_check(symbol_lookup(else_scope, "a") == NULL);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
 MU_TEST_SUITE(test_suite_symbol_table) {
   /* Variables */
   MU_RUN_TEST(test_sym_var);
@@ -601,6 +740,9 @@ MU_TEST_SUITE(test_suite_symbol_table) {
   MU_RUN_TEST(test_sym_scope_tree);
   MU_RUN_TEST(test_sym_type_checking);
   MU_RUN_TEST(test_undefined_call);
+  MU_RUN_TEST(test_sym_while_block_scope);
+  MU_RUN_TEST(test_sym_anonymous_blocks_do_not_collide);
+  MU_RUN_TEST(test_sym_if_else_block_scopes);
 
   /* End to end */
   MU_RUN_TEST(test_sym_example_file);

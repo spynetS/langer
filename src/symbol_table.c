@@ -32,9 +32,11 @@ Symbol *symbol_create(Ast *node) {
     ns->key = strdup(node->value.function_decl.name);
     ns->visibility = node->value.function_decl.visibility;
     break;
+  case AST_IF:
+  case AST_WHILE:
   case AST_BLOCK:
     ns->kind = SYMBOL_BLOCK;
-    ns->key = "<block with no name>";
+    ns->key = NULL;
     break;
   case AST_STRUCT_DECL:
     ns->kind = SYMBOL_TYPE;
@@ -63,11 +65,40 @@ bool symbol_exist(SymbolTable *table, const char *key) {
   // tis is dublictes
   for(int i = 0; i < arrlen(table->symbols); i ++) {
     Symbol *sym = table->symbols[i];
-    if (strcmp(sym->key, key) == 0) {
+    if (key != NULL && sym->key != NULL && strcmp(sym->key, key) == 0) {
       return true;
     }
   }
   return false;
+}
+
+static void collect_block_scopes(SymbolTable *parent, Ast *stmt);
+
+static SymbolTable *define_block_scope(SymbolTable *parent, Ast *block) {
+  if (block == NULL || block->kind != AST_BLOCK)
+    return NULL;
+  return symbol_table_block(parent, &block->value.block_stmt);
+}
+
+static void collect_block_scopes(SymbolTable *parent, Ast *stmt) {
+  if (stmt == NULL)
+    return;
+
+  switch (stmt->kind) {
+  case AST_BLOCK:
+    define_block_scope(parent, stmt);
+    break;
+  case AST_WHILE:
+    collect_block_scopes(parent, stmt->value.while_stmt.block);
+    break;
+  case AST_IF:
+    collect_block_scopes(parent, stmt->value.if_stmt.body);
+    collect_block_scopes(parent, stmt->value.if_stmt.else_body);
+    collect_block_scopes(parent, stmt->value.if_stmt.else_if_stmt);
+    break;
+  default:
+    break;
+  }
 }
 
 Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
@@ -81,13 +112,33 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
     assert(0);
     return NULL;
   }
-  
-  // add scope to the ast nodes that have it
+  assert(node != NULL);
+
   SymbolTable *table;
   switch (node->kind) {
+  case AST_WHILE: {
+    Ast *body = node->value.while_stmt.block;
+    if (body != NULL && body->kind == AST_BLOCK) {
+      table = define_block_scope(root, body);
+    } else {
+      collect_block_scopes(root, body);
+      table = NULL;
+    }
+    sym->scope = table;
+    break;
+  }
+  case AST_IF: {
+    Ast *body = node->value.if_stmt.body;
+    collect_block_scopes(root, body);
+    collect_block_scopes(root, node->value.if_stmt.else_body);
+    collect_block_scopes(root, node->value.if_stmt.else_if_stmt);
+    sym->scope = (body != NULL && body->kind == AST_BLOCK)
+                   ? body->value.block_stmt.scope
+                   : NULL;
+    break;
+  }
   case AST_BLOCK:
-    table = symbol_table_block(root, &node->value.block_stmt);
-    table->parent = root;
+    table = define_block_scope(root, node);
     sym->scope = table;
     break;
   case AST_FUNC_DECL:
@@ -113,7 +164,7 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
 
     table->parent = root;
     sym->scope = table;
-
+    
     break;
   default:
     break;
@@ -194,7 +245,7 @@ Symbol *symbol_lookup_path_str(SymbolTable *table, const char *name) {
 Symbol *symbol_lookup(SymbolTable *table, const char *key) {
   for(int i = 0; i < arrlen(table->symbols); i ++) {
     Symbol *sym = table->symbols[i];
-    if (strcmp(sym->key, key) == 0) {
+    if (sym->key != NULL && key != NULL && strcmp(sym->key, key) == 0) {
       return sym;
     }
   }
@@ -202,7 +253,7 @@ Symbol *symbol_lookup(SymbolTable *table, const char *key) {
 
   for(int i = 0; i < arrlen(table->imports); i ++) {
     Symbol *sym = table->imports[i];
-    if (strcmp(sym->key, key) == 0) {
+    if (sym->key != NULL && key != NULL && strcmp(sym->key, key) == 0) {
       assert(sym->import.symbol != NULL);
       return sym->import.symbol;
     }
@@ -234,10 +285,10 @@ Symbol *symbol_add_import(SymbolTable *table, Symbol *found, const char *key) {
 }
 
 SymbolTable *symbol_table_block(SymbolTable *root, BlockStmt *blockstmt) {
-  SymbolTable *table = malloc(sizeof(SymbolTable));
-  table->symbols = NULL;
-  table->imports = NULL;
+  SymbolTable *table = calloc(1, sizeof(SymbolTable));
+  assert(table != NULL);
   table->parent = root;
+  blockstmt->scope = table;
   for (int i = 0; i < arrlen(blockstmt->stmts); i++) {
     Symbol *sym = symbol_create(blockstmt->stmts[i]);
 
@@ -320,16 +371,41 @@ SymbolTable *symbol_table_package(
 
     free(copy);
 
-    if (!table) return NULL;
-
     for (int i = 0; i < arrlen(package->declarations); i++) {
-      symbol_define(table, symbol_create(package->declarations[i]));
+      Symbol *sym = symbol_create(package->declarations[i]);
+      symbol_define(table, sym);
     }
+    //assert(0);
 
     return table;
 }
 
 
+
+static void resolve_nested_block_scopes(TypeResolver *resolver, Ast *stmt) {
+  if (stmt == NULL)
+    return;
+
+  switch (stmt->kind) {
+  case AST_BLOCK: {
+    SymbolTable *scope = stmt->value.block_stmt.scope;
+    if (scope == NULL)
+      return;
+    SymbolTable *old = resolver->scope;
+    resolver->scope = scope;
+    symbol_table_resolve_types(resolver, scope);
+    resolver->scope = old;
+    break;
+  }
+  case AST_IF:
+    resolve_nested_block_scopes(resolver, stmt->value.if_stmt.body);
+    resolve_nested_block_scopes(resolver, stmt->value.if_stmt.else_body);
+    resolve_nested_block_scopes(resolver, stmt->value.if_stmt.else_if_stmt);
+    break;
+  default:
+    break;
+  }
+}
 
 void symbol_table_resolve_types(TypeResolver *resolver, SymbolTable *table) {
   assert(table != NULL);
@@ -351,7 +427,10 @@ void symbol_table_resolve_types(TypeResolver *resolver, SymbolTable *table) {
     } else {
       sym->type = NULL;
     }
-    if (sym->scope != NULL) {
+
+    if (sym->node != NULL && sym->node->kind == AST_IF) {
+      resolve_nested_block_scopes(resolver, sym->node);
+    } else if (sym->scope != NULL) {
       SymbolTable *old = resolver->scope;
       resolver->scope = sym->scope;
       symbol_table_resolve_types(resolver, sym->scope);
@@ -372,7 +451,7 @@ void print_symbol(Symbol *sym, int depth)
   print_depth(depth);
   debug_log("  visi: %s\n", sym->visibility == VIS_PRIVATE ? "private" : "public");
   print_depth(depth);
-  debug_log("  name: %s\n", sym->key);
+  debug_log("  name: %s\n", sym->key != NULL ? sym->key : "<anonymous>");
   print_depth(depth);
   debug_log("  kind: %s\n", symbol_kind_name(sym->kind));
   print_depth(depth);
