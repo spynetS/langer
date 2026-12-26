@@ -1282,6 +1282,10 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_UNARY:
     UnaryExpr u = stmt->value.unary_expr;
     switch (u.operator) {
+    case TOKEN_MINUS:
+      return LLVMBuildNeg(lg->builder,
+                          create_stmt(lg, u.operand),
+                          "neg");
     case TOKEN_AMPER:
       return generate_lvalue(lg, u.operand);
     case TOKEN_STAR:

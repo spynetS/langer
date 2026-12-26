@@ -144,6 +144,37 @@ MU_TEST(test_codegen_unsigned_int_to_float) {
 
 /* A declaration inside a while body must resolve and generate code in its
    own block scope. */
+MU_TEST(test_codegen_negative_integers) {
+  char *ir = compile_to_ir(
+    "package negative_integer_codegen;\n"
+    "func literal(): i32 { return -1; }\n"
+    "func variable(x: i32): i32 { return -x; }\n"
+    "func double_negative(x: i32): i32 { return --x; }\n"
+    "func arithmetic(x: i32): i32 { return -x + 5; }\n"
+    "func subtraction(x: i32): i32 { return 5 - -x; }\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "ret i32 -1") != NULL);
+  mu_check(strstr(ir, "sub i32 0, %load") != NULL);
+  mu_check(strstr(ir, "%neg2") != NULL);
+  mu_check(strstr(ir, "add i32 %neg, 5") != NULL);
+  mu_check(strstr(ir, "sub i32 5, %neg") != NULL);
+  free(ir);
+}
+
+/* PENDING: LLVMBuildNeg() only accepts integer operands, so unary minus on
+   floating-point values currently emits invalid `sub float ...`. Enable once
+   create_stmt() uses a floating-point negation for TYPE_F32/TYPE_F64. */
+MU_TEST(test_codegen_negative_float) {
+  char *ir = compile_to_ir(
+    "package negative_float_codegen;\n"
+    "func negate(x: f32): f32 { return -x; }\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "fsub float") != NULL);
+  free(ir);
+}
+
 MU_TEST(test_codegen_while_block_local) {
   char *ir = compile_to_ir(
     "package while_block_codegen;\n"
@@ -166,7 +197,11 @@ MU_TEST(test_codegen_while_block_local) {
 
 MU_TEST_SUITE(test_suite_llvm) {
   MU_RUN_TEST(test_codegen_signed_division);
+  MU_RUN_TEST(test_codegen_negative_integers);
   MU_RUN_TEST(test_codegen_while_block_local);
+
+  /* Pending until unary minus lowers to floating-point negation. */
+  (void)test_codegen_negative_float;
 
   /* Pending until unsigned types are represented and lowered. Referenced
      so they keep being compiled while they are disabled. */

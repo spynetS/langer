@@ -705,6 +705,41 @@ MU_TEST(test_sym_if_else_block_scopes) {
   type_check_package(&resolver, package);
 }
 
+MU_TEST(test_sym_negative_numbers) {
+  Package *package = get_package_str(
+    "package main;\n"
+    "func main(): i32 {\n"
+    "  a := -1;\n"
+    "  b := -a;\n"
+    "  return b;\n"
+    "}");
+
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.resolve_expr = false;
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main != NULL);
+
+  Symbol *a = symbol_lookup(main->scope, "a");
+  Symbol *b = symbol_lookup(main->scope, "b");
+  mu_check(a != NULL);
+  mu_check(b != NULL);
+  mu_check(a->type != NULL);
+  mu_check(a->type->kind == TYPE_I32);
+  mu_check(b->type != NULL);
+  mu_check(b->type->kind == TYPE_I32);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
 MU_TEST_SUITE(test_suite_symbol_table) {
   /* Variables */
   MU_RUN_TEST(test_sym_var);
@@ -743,6 +778,7 @@ MU_TEST_SUITE(test_suite_symbol_table) {
   MU_RUN_TEST(test_sym_while_block_scope);
   MU_RUN_TEST(test_sym_anonymous_blocks_do_not_collide);
   MU_RUN_TEST(test_sym_if_else_block_scopes);
+  MU_RUN_TEST(test_sym_negative_numbers);
 
   /* End to end */
   MU_RUN_TEST(test_sym_example_file);

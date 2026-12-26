@@ -601,6 +601,8 @@ Type *resolve_unary(TypeResolver *resolver, Ast *node) {
   expr->operand->type = resolve_type(resolver, expr->operand);
 
   switch (expr->operator) {
+  case TOKEN_MINUS:
+    return expr->operand->type;
   case TOKEN_STAR:
     // dereferance
     if (expr->operand->type->kind != TYPE_POINTER) {

@@ -680,6 +680,33 @@ MU_TEST(test_unary) {
   mu_check(e->value.unary_expr.operator == TOKEN_AMPER);
   mu_check(e->value.unary_expr.operand->kind == AST_UNARY);
   mu_check(e->value.unary_expr.operand->value.unary_expr.operand->kind == AST_IDENTIFER);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("--1");
+  e = parse_expression(&p);
+  mu_check(e->kind == AST_UNARY);
+  mu_check(e->value.unary_expr.operator == TOKEN_MINUS);
+  mu_check(e->value.unary_expr.operand->kind == AST_UNARY);
+  mu_check(e->value.unary_expr.operand->value.unary_expr.operator == TOKEN_MINUS);
+  mu_check(e->value.unary_expr.operand->value.unary_expr.operand->kind == AST_INTEGER_LITERAL);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("-1 + 2");
+  e = parse_expression(&p);
+  mu_check(e->kind == AST_BINARY);
+  mu_check(e->value.binary_expr.operator == TOKEN_PLUS);
+  mu_check(e->value.binary_expr.left->kind == AST_UNARY);
+  mu_check(e->value.binary_expr.left->value.unary_expr.operator == TOKEN_MINUS);
+  mu_check(e->value.binary_expr.right->kind == AST_INTEGER_LITERAL);
+
+  p = (Parser){0};
+  p.tokens = get_tokens("-a * b");
+  e = parse_expression(&p);
+  mu_check(e->kind == AST_BINARY);
+  mu_check(e->value.binary_expr.operator == TOKEN_STAR);
+  mu_check(e->value.binary_expr.left->kind == AST_UNARY);
+  mu_check(e->value.binary_expr.left->value.unary_expr.operator == TOKEN_MINUS);
+  mu_check(e->value.binary_expr.right->kind == AST_IDENTIFER);
 }
 
 MU_TEST(test_index) {
