@@ -6,6 +6,7 @@
 #include <llvm-c/ExecutionEngine.h>
 
 #include <llvm-c/Types.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdbool.h>
 #include <assert.h>
@@ -847,6 +848,39 @@ void create_while(LLVMGenerator *lg, WhileStmt stmt) {
   LLVMPositionBuilderAtEnd(lg->builder, end_bb);
 }
 
+void create_for(LLVMGenerator *lg, ForStmt stmt) {
+
+  assert(stmt.type == FOR_C_STYLE);
+
+  LLVMContextRef c = lg->context;
+  LLVMValueRef fn = lg->current_function;
+
+  LLVMBasicBlockRef cond_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "for.cond");
+  LLVMBasicBlockRef body_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "for.body");
+  LLVMBasicBlockRef end_bb =
+    LLVMAppendBasicBlockInContext(c, fn, "for.end");
+
+
+  LLVMValueRef var = create_stmt(lg, stmt.as.c_style.var_decl);
+
+  LLVMBuildBr(lg->builder, cond_bb);
+  LLVMPositionBuilderAtEnd(lg->builder, cond_bb);
+
+  LLVMValueRef cond = create_stmt(lg, stmt.as.c_style.condition);
+
+  LLVMBuildCondBr(lg->builder, cond, body_bb, end_bb);
+
+  LLVMPositionBuilderAtEnd(lg->builder, body_bb);
+  create_stmt(lg, stmt.as.c_style.body);
+  create_stmt(lg, stmt.as.c_style.increment);
+
+  LLVMBuildBr(lg->builder, cond_bb);
+  LLVMPositionBuilderAtEnd(lg->builder, end_bb);
+}
+
+
 LLVMValueRef create_int_literal(LLVMGenerator *lg, Ast *stmt) {
   assert(stmt != NULL);
   assert(stmt->kind == AST_INTEGER_LITERAL);
@@ -1248,13 +1282,6 @@ LLVMValueRef create_builtincall(LLVMGenerator *lg, BuiltinCallExpr expr) {
 
 
 LLVMValueRef build_assign(LLVMGenerator *lg, LLVMValueRef value, LLVMValueRef assigne, TypeKind type) {
-
-  /* if (type == TYPE_STRING) { */
-  /*   // TODO make so the string variable assigns the literal value created */
-  /*   assert(0); */
-  /*   return assign_string_value(lg, assigne, value); */
-  /* } */
-  
   return LLVMBuildStore(lg->builder, value, assigne);
 }
 
@@ -1266,16 +1293,13 @@ LLVMValueRef create_stmt(LLVMGenerator *lg, Ast *stmt) {
   case AST_BLOCK            : return gen_block(lg, stmt->value.block_stmt);
   case AST_IF               : create_if(lg, stmt->value.if_stmt); return NULL;
   case AST_WHILE            : create_while(lg, stmt->value.while_stmt); return NULL;
-  case AST_FOR              : assert(0); // TODO
+  case AST_FOR              : create_for(lg, stmt->value.for_stmt); return NULL;
   case AST_EXPR_STMT        : assert(0); // TODO
   case AST_CHAR_LITERAL     : assert(0); // TODO
   case AST_BOOL_LITERAL     : return LLVMConstInt(LLVMInt1TypeInContext(lg->context), stmt->value.bool_expr.value ? 1 : 0, 0);
   case AST_DECL             : assert(0); // TODO
   case AST_CAST             : return create_cast(lg, stmt->value.cast_expr);
-  /* case AST_SIZEOF           : return create_sizeof(lg, stmt->value.sizeof_expr); */
-  /* case AST_APPEND           : return create_append(lg, stmt->value.append_expr); */
   case AST_BUILTINCALL      : return create_builtincall(lg, stmt->value.builtincall_expr);
-    //case AST_DEL              : return create_del(lg, stmt->value.len_expr);
   case AST_COMPOUND_LITERAL : assert(0); // TODO
   case AST_CALL             : return create_call(lg, stmt->value.call_expr);
   case AST_RETURN           : return create_stmt(lg, stmt->value.return_stmt.value);

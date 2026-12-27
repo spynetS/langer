@@ -227,7 +227,31 @@ typedef struct {
   Ast *block;
 } WhileStmt;
 
+typedef enum {
+    FOR_C_STYLE,
+    FOR_IN
+} ForType;
 
+typedef struct {
+  ForType type;
+  struct symbol_table *scope;
+  union {
+    struct {
+      Ast* var_decl;
+      Ast* condition;
+      Ast* increment;
+      Ast* body;
+    } c_style;
+
+    struct {
+      Ast* variable;
+      Ast* iterable;
+      Ast* body;
+    } for_in;
+
+  } as;
+
+} ForStmt;
 
 typedef struct {
   PackageStmt package;
@@ -292,6 +316,7 @@ typedef struct Ast {
     BlockStmt block_stmt;
     IfStmt if_stmt;
     WhileStmt while_stmt;
+    ForStmt for_stmt;
 
     VariableDecl variable_decl;
     FunctionDecl function_decl;

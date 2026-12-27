@@ -617,6 +617,117 @@ MU_TEST(test_sym_while_block_scope) {
   type_check_package(&resolver, package);
 }
 
+MU_TEST(test_sym_for_loop_scope) {
+  const char *src =
+    "package main;\n"
+    "func main(n: int): void {\n"
+    "  sum := 0;\n"
+    "  for (i := 0; i < n; i += 1) {\n"
+    "    step := 1;\n"
+    "    sum += step;\n"
+    "  }\n"
+    "}";
+
+  Package *package = get_package_str(src);
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.resolve_expr = false;
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main != NULL);
+  mu_check(main->scope != NULL);
+
+  Ast *func_body = package->declarations[0]->value.function_decl.body;
+  mu_check(func_body != NULL);
+  mu_check(arrlen(func_body->value.block_stmt.stmts) == 2);
+
+  Ast *for_stmt = func_body->value.block_stmt.stmts[1];
+  mu_check(for_stmt->kind == AST_FOR);
+
+  ForStmt *fs = &for_stmt->value.for_stmt;
+  mu_check(fs->type == FOR_C_STYLE);
+  mu_check(fs->scope != NULL);
+  mu_check(fs->scope->parent == main->scope);
+
+  /* The loop variable belongs to the for scope, not the function scope. */
+  mu_check(symbol_lookup(main->scope, "i") == NULL);
+  Symbol *i = symbol_lookup(fs->scope, "i");
+  mu_check(i != NULL);
+  mu_check(i->kind == SYMBOL_VARIABLE);
+  mu_check(i->type != NULL);
+  mu_check(i->type->kind == TYPE_I32);
+
+  /* Outer variables and parameters are reachable through the parent link. */
+  mu_check(symbol_lookup(fs->scope, "sum") == symbol_lookup(main->scope, "sum"));
+  mu_check(symbol_lookup(fs->scope, "n") == symbol_lookup(main->scope, "n"));
+
+  Ast *loop_body = fs->as.c_style.body;
+  mu_check(loop_body != NULL && loop_body->kind == AST_BLOCK);
+  SymbolTable *body_scope = loop_body->value.block_stmt.scope;
+  mu_check(body_scope != NULL);
+  mu_check(body_scope->parent == fs->scope);
+
+  Symbol *step = symbol_lookup(body_scope, "step");
+  mu_check(step != NULL);
+  mu_check(step->kind == SYMBOL_VARIABLE);
+  mu_check(step->type != NULL);
+  mu_check(step->type->kind == TYPE_I32);
+  mu_check(symbol_lookup(body_scope, "i") == i);
+  mu_check(symbol_lookup(main->scope, "step") == NULL);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
+MU_TEST(test_sym_for_loop_shadows_outer_var) {
+  const char *src =
+    "package main;\n"
+    "func main(): void {\n"
+    "  i := 10;\n"
+    "  for (i := 0; i < 3; i += 1) {\n"
+    "  }\n"
+    "}";
+
+  Package *package = get_package_str(src);
+  SymbolTable root = {0};
+  symbol_table_package(&root, package, "package main");
+
+  TypeResolver resolver = {0};
+  resolver.resolve_expr = false;
+  resolver.scope = &root;
+  symbol_table_resolve_types(&resolver, &root);
+
+  SymbolTable *pkg = root.symbols[0]->scope;
+  Symbol *main = symbol_lookup(pkg, "main");
+  mu_check(main != NULL);
+  mu_check(main->scope != NULL);
+
+  Ast *func_body = package->declarations[0]->value.function_decl.body;
+  Ast *for_stmt = func_body->value.block_stmt.stmts[1];
+  mu_check(for_stmt->kind == AST_FOR);
+
+  ForStmt *fs = &for_stmt->value.for_stmt;
+  mu_check(fs->scope != NULL);
+
+  Symbol *outer = symbol_lookup(main->scope, "i");
+  Symbol *inner = symbol_lookup(fs->scope, "i");
+  mu_check(outer != NULL);
+  mu_check(inner != NULL);
+  mu_check(inner != outer);
+  mu_check(outer->type != NULL && outer->type->kind == TYPE_I32);
+  mu_check(inner->type != NULL && inner->type->kind == TYPE_I32);
+
+  resolver.resolve_expr = true;
+  resolver.scope = &root;
+  type_check_package(&resolver, package);
+}
+
 MU_TEST(test_sym_anonymous_blocks_do_not_collide) {
   Package *package = get_package_str(
     "package main;\n"
@@ -776,6 +887,8 @@ MU_TEST_SUITE(test_suite_symbol_table) {
   MU_RUN_TEST(test_sym_type_checking);
   MU_RUN_TEST(test_undefined_call);
   MU_RUN_TEST(test_sym_while_block_scope);
+  MU_RUN_TEST(test_sym_for_loop_scope);
+  MU_RUN_TEST(test_sym_for_loop_shadows_outer_var);
   MU_RUN_TEST(test_sym_anonymous_blocks_do_not_collide);
   MU_RUN_TEST(test_sym_if_else_block_scopes);
   MU_RUN_TEST(test_sym_negative_numbers);

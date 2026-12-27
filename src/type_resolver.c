@@ -134,15 +134,15 @@ Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
   Type *type = NULL;
 
   if (node->value.variable_decl.type != NULL) {
-
     resolve_type(resolver, node->value.variable_decl.type);
-    
     type =  convert_type(resolver, node->value.variable_decl.type);
     assert(type != NULL);
   }
 
   if (node->value.variable_decl.initlizer != NULL) {
-    Type *initilizer_type = resolve_type(resolver, node->value.variable_decl.initlizer);
+    Type *initilizer_type =
+        resolve_type(resolver, node->value.variable_decl.initlizer);
+
     if (type == NULL) {
       type = initilizer_type;
     } else {
@@ -163,9 +163,7 @@ Type *resolve_var_decl(TypeResolver *resolver, Ast *node) {
         node->value.variable_decl.initlizer = implicit_cast(node->value.variable_decl.initlizer, common);
       }
 
-
-      /* node->value.variable_decl.initlizer->type = common; */
-
+      node->value.variable_decl.initlizer->type = common;
       type = common;
     }
   }
@@ -291,6 +289,35 @@ Type *resolve_while(TypeResolver *resolver, Ast *node) {
 
   resolve_type(resolver, stmt.condition);
   resolve_type(resolver, stmt.block);
+
+  return new_type(TYPE_RESOLVING);
+}
+
+Type *resolve_for(TypeResolver *resolver, Ast *node) {
+  assert(node->kind == AST_FOR);
+
+  if (!resolver->resolve_expr)
+    return new_type(TYPE_RESOLVING);
+
+  ForStmt *stmt = &node->value.for_stmt;
+  SymbolTable *old = resolver->scope;
+  resolver->scope = stmt->scope;
+
+  switch (stmt->type) {
+  case FOR_C_STYLE:
+    resolve_type(resolver, stmt->as.c_style.var_decl);
+    resolve_type(resolver, stmt->as.c_style.condition);
+    resolve_type(resolver, stmt->as.c_style.increment);
+    resolve_type(resolver, stmt->as.c_style.body);
+
+    /* print_ast(stmt->as.c_style.condition, 0); */
+    /* assert(0); */
+
+    break;
+  default:
+    assert(0);
+  }
+  resolver->scope = old;
 
   return new_type(TYPE_RESOLVING);
 }
@@ -632,13 +659,6 @@ Type *resolve_binary(TypeResolver *resolver, Ast *node) {
   expr->left->type = resolve_type(resolver, expr->left);
   expr->right->type = resolve_type(resolver, expr->right);
   
-  // TODO this should work in the future
-  /* if(expr->left->type->kind == TYPE_STRING || expr->right->type->kind == TYPE_STRING) { */
-  /*   log_span(node->span, "error: Cant do operation on strings!\n"); */
-  /*   assert(0); */
-  /* } */
-  
-
   assert(expr->left->type != NULL);
 
   Type* type = common_type(expr->left->type, expr->right->type);
@@ -661,6 +681,7 @@ Type *resolve_identifer(TypeResolver *resolver, Ast *node) {
     log_span(node->span, "error: Symbol not found\n");
     assert(0);
   }
+  assert(sym->type != NULL);
 
   return sym->type;
 }
@@ -872,6 +893,7 @@ Type *resolve_type(TypeResolver *resolver, Ast *node) {
 
   case AST_BLOCK: resolve_block(resolver, node, NULL); return new_type(TYPE_RESOLVING);
   case AST_WHILE: return resolve_while(resolver, node);
+  case AST_FOR: return resolve_for(resolver, node);
 
   default:
     printf("======\n");

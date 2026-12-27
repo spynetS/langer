@@ -208,11 +208,50 @@ MU_TEST(test_codegen_while_block_local) {
   free(ir);
 }
 
+MU_TEST(test_codegen_for_loop) {
+  char *ir = compile_to_ir(
+    "package for_loop_codegen;\n"
+    "func main(): i32 {\n"
+    "  total := 0;\n"
+    "  for (i := 0; i < 3; i += 1) {\n"
+    "    total += i;\n"
+    "  }\n"
+    "  return total;\n"
+    "}\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "for.cond") != NULL);
+  mu_check(strstr(ir, "for.body") != NULL);
+  mu_check(strstr(ir, "for.end") != NULL);
+  mu_check(strstr(ir, "%i") != NULL);
+  free(ir);
+}
+
+MU_TEST(test_codegen_for_loop_body_local) {
+  char *ir = compile_to_ir(
+    "package for_loop_local_codegen;\n"
+    "func main(): i32 {\n"
+    "  total := 0;\n"
+    "  for (i := 0; i < 3; i += 1) {\n"
+    "    step := 2;\n"
+    "    total += step;\n"
+    "  }\n"
+    "  return total;\n"
+    "}\n");
+
+  mu_check(ir != NULL);
+  mu_check(strstr(ir, "for.body") != NULL);
+  mu_check(strstr(ir, "%step") != NULL);
+  free(ir);
+}
+
 MU_TEST_SUITE(test_suite_llvm) {
   MU_RUN_TEST(test_codegen_signed_division);
   MU_RUN_TEST(test_codegen_int_to_float_cast);
   MU_RUN_TEST(test_codegen_negative_integers);
   MU_RUN_TEST(test_codegen_while_block_local);
+  MU_RUN_TEST(test_codegen_for_loop);
+  MU_RUN_TEST(test_codegen_for_loop_body_local);
 
   /* Pending until unary minus lowers to floating-point negation. */
   (void)test_codegen_negative_float;

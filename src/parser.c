@@ -906,6 +906,31 @@ Ast *parse_while_stmt(Parser *p) {
   return while_stmt;
 }
 
+
+Ast *parse_for_stmt(Parser *p) {
+  Token ft = parser_expect(p, TOKEN_FOR);
+  parser_skip(p, TOKEN_LPAR);
+
+  Ast *var_decl = parse_variable_decl(p);
+  Ast *condition = parse_condition(p);
+  Ast *increment = parse_stmt(p);
+  parser_skip(p, TOKEN_RPAR);
+
+  Ast *block = parse_stmt(p);
+  assert(block != NULL);
+
+  Ast *for_stmt = new_ast(AST_FOR, span_combine(ft.span, block->span));
+  for_stmt->value.for_stmt = (ForStmt){0};
+  for_stmt->value.for_stmt.type = FOR_C_STYLE;
+  for_stmt->value.for_stmt.as.c_style.var_decl = var_decl;
+  for_stmt->value.for_stmt.as.c_style.condition = condition;
+  for_stmt->value.for_stmt.as.c_style.increment = increment;
+  for_stmt->value.for_stmt.as.c_style.body = block;
+
+  return for_stmt;
+}
+
+
 Ast *parse_if_stmt(Parser *p) {
   Token ift = parser_expect(p, TOKEN_IF);
       
@@ -957,8 +982,7 @@ Ast *parse_stmt(Parser *p) {
     return parse_if_stmt(p);
   }
   else if (parser_peek(p).kind == TOKEN_FOR) {
-    printf("TODO for parsing\n");
-    assert(0);
+    return parse_for_stmt(p);
   }
   else if (parser_peek(p).kind == TOKEN_WHILE) {
     return parse_while_stmt(p);

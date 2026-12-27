@@ -33,6 +33,7 @@ Symbol *symbol_create(Ast *node) {
     ns->visibility = node->value.function_decl.visibility;
     break;
   case AST_IF:
+  case AST_FOR:
   case AST_WHILE:
   case AST_BLOCK:
     ns->kind = SYMBOL_BLOCK;
@@ -116,6 +117,33 @@ Symbol *symbol_define(SymbolTable *root, Symbol *sym) {
 
   SymbolTable *table;
   switch (node->kind) {
+  case AST_FOR: {
+    SymbolTable *scope = calloc(1, sizeof(SymbolTable));
+    assert(scope != NULL);
+    scope->parent = root;
+    node->value.for_stmt.scope = scope;
+    ForStmt *stmt = &node->value.for_stmt;
+    switch (stmt->type){
+    case FOR_C_STYLE:
+      assert(stmt->as.c_style.var_decl != NULL);
+      Symbol *var = symbol_create(stmt->as.c_style.var_decl);
+      symbol_define(scope, var);
+
+      Ast *body = stmt->as.c_style.body;
+      if (body != NULL && body->kind == AST_BLOCK) {
+        Symbol *body_sym = symbol_create(body);
+        symbol_define(scope, body_sym);         
+      } else {
+        collect_block_scopes(scope, body);
+      }
+      table = scope;
+      sym->scope = scope;
+      break;
+    default:
+      assert(0);
+    }
+    break;
+  }
   case AST_WHILE: {
     Ast *body = node->value.while_stmt.block;
     if (body != NULL && body->kind == AST_BLOCK) {
@@ -410,20 +438,19 @@ static void resolve_nested_block_scopes(TypeResolver *resolver, Ast *stmt) {
 void symbol_table_resolve_types(TypeResolver *resolver, SymbolTable *table) {
   assert(table != NULL);
 
-
   for(int i = 0; i < arrlen(table->symbols); i ++) {
     debug_log("IN LOOP\n");
     Symbol *sym = table->symbols[i];
     
     if (sym->node != NULL) {
       Ast* node = sym->node;
-      debug_log("---resolve node in table----\n");
+      debug_log("---resolve node in table %s----\n", ast_kind_to_string(sym->node->kind));
       print_ast(node, 0);
       debug_log("-------\n");
       Type *type = resolve_type(resolver, node);
-      
       assert(type != NULL);
       sym->type = type;
+
     } else {
       sym->type = NULL;
     }

@@ -890,6 +890,70 @@ MU_TEST(test_while) {
   mu_check(arrlen(e->value.while_stmt.block->value.block_stmt.stmts) == 1);
 }
 
+MU_TEST(test_for) {
+  Parser p = {0};
+  p.tokens = get_tokens("for (i := 0; i < 10; i += 1) {\n  a := 1;\n}");
+
+  Ast *e = parse_stmt(&p);
+  mu_check(e != NULL);
+  mu_check(e->kind == AST_FOR);
+
+  ForStmt *fs = &e->value.for_stmt;
+  mu_check(fs->type == FOR_C_STYLE);
+
+  mu_check(fs->as.c_style.var_decl != NULL);
+  mu_check(fs->as.c_style.var_decl->kind == AST_VAR_DECL);
+  mu_check(fs->as.c_style.var_decl->value.variable_decl.left->kind == AST_IDENTIFER);
+  mu_check(strcmp(fs->as.c_style.var_decl->value.variable_decl.left->value.identifer_expr.value, "i") == 0);
+  mu_check(fs->as.c_style.var_decl->value.variable_decl.initlizer != NULL);
+  mu_check(fs->as.c_style.var_decl->value.variable_decl.initlizer->kind == AST_INTEGER_LITERAL);
+  mu_check(fs->as.c_style.var_decl->value.variable_decl.initlizer->value.int_expr.value == 0);
+
+  mu_check(fs->as.c_style.condition != NULL);
+  mu_check(fs->as.c_style.condition->kind == AST_BINARY);
+  mu_check(fs->as.c_style.condition->value.binary_expr.operator == TOKEN_LESS);
+  mu_check(fs->as.c_style.condition->value.binary_expr.left->kind == AST_IDENTIFER);
+  mu_check(strcmp(fs->as.c_style.condition->value.binary_expr.left->value.identifer_expr.value, "i") == 0);
+  mu_check(fs->as.c_style.condition->value.binary_expr.right->kind == AST_INTEGER_LITERAL);
+  mu_check(fs->as.c_style.condition->value.binary_expr.right->value.int_expr.value == 10);
+
+  mu_check(fs->as.c_style.increment != NULL);
+  mu_check(fs->as.c_style.increment->kind == AST_ASSIGN);
+  mu_check(fs->as.c_style.increment->value.assign_expr.left->kind == AST_IDENTIFER);
+  mu_check(strcmp(fs->as.c_style.increment->value.assign_expr.left->value.identifer_expr.value, "i") == 0);
+  Ast *inc_value = fs->as.c_style.increment->value.assign_expr.value;
+  mu_check(inc_value->kind == AST_BINARY);
+  mu_check(inc_value->value.binary_expr.operator == TOKEN_PLUS);
+  mu_check(inc_value->value.binary_expr.right->kind == AST_INTEGER_LITERAL);
+  mu_check(inc_value->value.binary_expr.right->value.int_expr.value == 1);
+
+  mu_check(fs->as.c_style.body != NULL);
+  mu_check(fs->as.c_style.body->kind == AST_BLOCK);
+  mu_check(arrlen(fs->as.c_style.body->value.block_stmt.stmts) == 1);
+  mu_check(fs->as.c_style.body->value.block_stmt.stmts[0]->kind == AST_VAR_DECL);
+}
+
+MU_TEST(test_for_explicit_var_type) {
+  Parser p = {0};
+  p.tokens = get_tokens("for (i: i64 = 0; i < 3; i += 1) {}");
+
+  Ast *e = parse_stmt(&p);
+  mu_check(e != NULL);
+  mu_check(e->kind == AST_FOR);
+
+  Ast *var_decl = e->value.for_stmt.as.c_style.var_decl;
+  mu_check(var_decl != NULL);
+  mu_check(var_decl->kind == AST_VAR_DECL);
+  mu_check(var_decl->value.variable_decl.type != NULL);
+  mu_check(var_decl->value.variable_decl.type->kind == AST_TYPE_I64);
+  mu_check(var_decl->value.variable_decl.initlizer->kind == AST_INTEGER_LITERAL);
+
+  Ast *body = e->value.for_stmt.as.c_style.body;
+  mu_check(body != NULL);
+  mu_check(body->kind == AST_BLOCK);
+  mu_check(arrlen(body->value.block_stmt.stmts) == 0);
+}
+
 MU_TEST(test_import) {
   // `package` is the full dotted path that gets resolved, `identifier` is the
   // trailing segment bound as the local name (see the import loop in main.c).
@@ -1034,6 +1098,8 @@ MU_TEST_SUITE(test_suite_parser) {
 
   MU_RUN_TEST(test_block);
   MU_RUN_TEST(test_while);
+  MU_RUN_TEST(test_for);
+  MU_RUN_TEST(test_for_explicit_var_type);
   MU_RUN_TEST(test_import);
 
   MU_RUN_TEST(test_visibility_decl);
